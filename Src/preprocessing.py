@@ -1,7 +1,6 @@
 from pathlib import Path
 import pandas as pd
 import re
-from features import ManipulationTacticExtractor
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -171,9 +170,6 @@ def save_dataset(df: pd.DataFrame):
 
 
 if __name__ == "__main__":
+    print("[INFO] Iniciando pipeline de pré-processamento (Limpeza Pura)...")
     df_final = build_unified_dataset()
-    
-    # Aplica o léxico e integra as novas colunas
-    df_enriched = ManipulationTacticExtractor.process_dataframe(df_final)
-    
-    save_dataset(df_enriched)
+    save_dataset(df_final)
