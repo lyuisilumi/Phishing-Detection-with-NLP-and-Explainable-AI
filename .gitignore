@@ -1,0 +1,8 @@
+Ante Projeto Segurança.pdf
+Notebooks/
+test.ipynb
+Models/
+__pycache__/
+*.pyc
+.env
+Data/

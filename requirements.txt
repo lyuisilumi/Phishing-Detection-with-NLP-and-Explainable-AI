@@ -1,0 +1,38 @@
+# Core
+numpy
+pandas
+scikit-learn
+
+# NLP / Transformers
+torch
+transformers
+datasets
+tokenizers
+
+# Pré-processamento de texto
+nltk
+spacy
+regex
+
+# Visualização
+matplotlib
+seaborn
+
+# Utilidades
+tqdm
+joblib
+
+# Explainable AI
+shap
+lime
+
+# Jupyter (pra notebooks)
+notebook
+ipykernel
+
+# (Opcional - se for usar API depois)
+fastapi
+uvicorn
+
+# (Opcional - se usar validação/estrutura)
+pydantic
