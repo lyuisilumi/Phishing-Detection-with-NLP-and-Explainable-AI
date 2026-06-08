@@ -4,4 +4,7 @@ notebook_code.py
 __pycache__/
 *.pyc
 .env
+.venv/
+.python311/
+.tools/
 Data/

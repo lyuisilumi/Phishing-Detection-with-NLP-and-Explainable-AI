@@ -4,6 +4,7 @@ pandas
 scikit-learn
 
 # NLP / Transformers
+tensorflow
 torch
 transformers
 datasets
