@@ -8,3 +8,4 @@ __pycache__/
 .python311/
 .tools/
 Data/
+Models/transformers/distilbert/model.safetensors
