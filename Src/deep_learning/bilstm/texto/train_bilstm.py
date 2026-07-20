@@ -13,13 +13,13 @@ CURRENT_DIR = Path(__file__).resolve().parent
 if str(CURRENT_DIR) not in sys.path:
     sys.path.append(str(CURRENT_DIR))
 
-from model_lstm import build_lstm_model, create_text_vectorizer
+from model_bilstm import build_bilstm_model, create_text_vectorizer
 
 
-BASE_DIR = Path(__file__).resolve().parents[3]
+BASE_DIR = Path(__file__).resolve().parents[4]
 DATASET_FILE = BASE_DIR / "Data" / "Processed" / "naser_unificado.csv"
 MODELS_DIR = BASE_DIR / "Models" / "deep_learning"
-MODEL_PATH = MODELS_DIR / "lstm_model.keras"
+MODEL_PATH = MODELS_DIR / "bilstm_model.keras"
 TEXT_COLUMN = "text"
 LABEL_COLUMN = "label"
 
@@ -37,7 +37,7 @@ def load_dataset() -> pd.DataFrame:
 
 def evaluate_model(y_true: np.ndarray, y_prob: np.ndarray) -> None:
     y_pred = (y_prob >= 0.5).astype(int)
-    print("\n[LSTM] Avaliacao")
+    print("\n[BiLSTM] Avaliacao")
     print(f"Accuracy : {accuracy_score(y_true, y_pred):.4f}")
     print(f"Precision: {precision_score(y_true, y_pred, zero_division=0):.4f}")
     print(f"Recall   : {recall_score(y_true, y_pred, zero_division=0):.4f}")
@@ -46,13 +46,21 @@ def evaluate_model(y_true: np.ndarray, y_prob: np.ndarray) -> None:
     print(classification_report(y_true, y_pred, target_names=["Legitimate", "Phishing"], zero_division=0))
 
 
-def train_lstm(
-    epochs: int = 3,
-    batch_size: int = 128,
-    max_tokens: int = 10000,
-    sequence_length: int = 150,
+def train_bilstm(
+    epochs: int = 10,
+    batch_size: int = 32,
+    max_tokens: int = 20000,
+    sequence_length: int = 250,
 ) -> tf.keras.Model:
     tf.keras.utils.set_random_seed(42)
+
+    # Mostrar dispositivos de hardware (CPU/GPU) disponíveis no TensorFlow para fins didáticos
+    gpus = tf.config.list_physical_devices('GPU')
+    if gpus:
+        print(f"[GPU INFO] GPUs disponiveis encontradas: {gpus}. Executando treinamento com GPU.")
+    else:
+        print("[GPU INFO] Nenhuma GPU detectada. Executando treinamento com CPU.")
+
     df = load_dataset()
     if len(df) < 50:
         raise ValueError("Dataset insuficiente para treinamento.")
@@ -75,7 +83,7 @@ def train_lstm(
     vectorizer = create_text_vectorizer(max_tokens=max_tokens, sequence_length=sequence_length)
     vectorizer.adapt(X_train)
 
-    model = build_lstm_model(vectorizer)
+    model = build_bilstm_model(vectorizer)
     early_stopping = EarlyStopping(
         monitor="val_loss",
         patience=2,
@@ -101,19 +109,19 @@ def train_lstm(
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     model.save(MODEL_PATH)
-    print(f"\n[OK] Modelo LSTM salvo em: {MODEL_PATH}")
+    print(f"\n[OK] Modelo BiLSTM salvo em: {MODEL_PATH}")
     return model
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Treina LSTM com NLP textual puro.")
+    parser = argparse.ArgumentParser(description="Treina BiLSTM com NLP textual puro.")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--max-tokens", type=int, default=20000)
     parser.add_argument("--sequence-length", type=int, default=250)
     args = parser.parse_args()
 
-    train_lstm(
+    train_bilstm(
         epochs=args.epochs,
         batch_size=args.batch_size,
         max_tokens=args.max_tokens,

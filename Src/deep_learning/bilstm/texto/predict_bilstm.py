@@ -4,7 +4,7 @@ import argparse
 import tensorflow as tf
 
 
-BASE_DIR = Path(__file__).resolve().parents[3]
+BASE_DIR = Path(__file__).resolve().parents[4]
 MODEL_PATH = BASE_DIR / "Models" / "deep_learning" / "bilstm_model.keras"
 
 
