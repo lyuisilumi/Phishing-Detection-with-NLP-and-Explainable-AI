@@ -9,3 +9,4 @@ __pycache__/
 .tools/
 Data/
 Models/transformers/distilbert/model.safetensors
+Models/
