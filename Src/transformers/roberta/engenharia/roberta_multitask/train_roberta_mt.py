@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score, classification_report
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler
 from torch.utils.data import DataLoader, Dataset
@@ -98,6 +98,8 @@ def load_and_preprocess_mt_data(
 def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any]:
     """Calcula metricas de classificacao para a tarefa principal de Phishing."""
     matrix = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    print("\n--- Resultados da Avaliacao ---")
+    print(classification_report(y_true, y_pred, target_names=["Legitimate", "Phishing"], zero_division=0))
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "precision": float(precision_score(y_true, y_pred, zero_division=0)),

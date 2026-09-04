@@ -1,6 +1,7 @@
 from pathlib import Path
 import argparse
 import sys
+from tqdm import tqdm
 
 import numpy as np
 import pandas as pd
@@ -152,13 +153,15 @@ def train_bert_social(
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     
     best_val_loss = float('inf')
-    print("\n[INFO] Iniciando treinamento do modelo Híbrido BERT...")
+    print("\n[INFO] Iniciando treinamento do modelo Híbrido BERT...", flush=True)
     
     # Loop de Treinamento
     for epoch in range(epochs):
         model.train()
         train_losses = []
-        for batch in train_loader:
+        
+        train_loop = tqdm(train_loader, desc=f"Epoch {epoch+1}/{epochs} [Train]")
+        for batch in train_loop:
             input_ids = batch["input_ids"].to(device)
             attention_mask = batch["attention_mask"].to(device)
             social_input = batch["social_features"].to(device)
@@ -171,12 +174,15 @@ def train_bert_social(
             loss.backward()
             optimizer.step()
             train_losses.append(loss.item())
+            
+            train_loop.set_postfix(loss=loss.item())
         
         # Validacao
         model.eval()
         val_losses = []
         with torch.no_grad():
-            for batch in val_loader:
+            val_loop = tqdm(val_loader, desc=f"Epoch {epoch+1}/{epochs} [Val]")
+            for batch in val_loop:
                 input_ids = batch["input_ids"].to(device)
                 attention_mask = batch["attention_mask"].to(device)
                 social_input = batch["social_features"].to(device)
@@ -185,6 +191,7 @@ def train_bert_social(
                 logits = model(input_ids, attention_mask, social_input)
                 loss = criterion(logits, labels)
                 val_losses.append(loss.item())
+                val_loop.set_postfix(loss=loss.item())
                 
         avg_train_loss = np.mean(train_losses)
         avg_val_loss = np.mean(val_losses)

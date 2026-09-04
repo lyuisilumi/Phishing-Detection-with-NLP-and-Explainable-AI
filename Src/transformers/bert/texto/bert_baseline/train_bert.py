@@ -1,6 +1,7 @@
 from pathlib import Path
 import argparse
 import sys
+from tqdm import tqdm
 
 import numpy as np
 import pandas as pd
@@ -139,13 +140,15 @@ def train_bert_baseline(
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     
     best_val_loss = float('inf')
-    print("\n[INFO] Iniciando treinamento do modelo Baseline BERT (Texto Puro)...")
+    print("\n[INFO] Iniciando treinamento do modelo Baseline BERT (Texto Puro)...", flush=True)
     
     # Loop de Treinamento
     for epoch in range(epochs):
         model.train()
         train_losses = []
-        for batch in train_loader:
+        
+        train_loop = tqdm(train_loader, desc=f"Epoch {epoch+1}/{epochs} [Train]")
+        for batch in train_loop:
             input_ids = batch["input_ids"].to(device)
             attention_mask = batch["attention_mask"].to(device)
             labels = batch["labels"].to(device).unsqueeze(1)
@@ -157,12 +160,15 @@ def train_bert_baseline(
             loss.backward()
             optimizer.step()
             train_losses.append(loss.item())
+            
+            train_loop.set_postfix(loss=loss.item())
         
         # Validacao
         model.eval()
         val_losses = []
         with torch.no_grad():
-            for batch in val_loader:
+            val_loop = tqdm(val_loader, desc=f"Epoch {epoch+1}/{epochs} [Val]")
+            for batch in val_loop:
                 input_ids = batch["input_ids"].to(device)
                 attention_mask = batch["attention_mask"].to(device)
                 labels = batch["labels"].to(device).unsqueeze(1)
@@ -170,6 +176,7 @@ def train_bert_baseline(
                 logits = model(input_ids, attention_mask)
                 loss = criterion(logits, labels)
                 val_losses.append(loss.item())
+                val_loop.set_postfix(loss=loss.item())
                 
         avg_train_loss = np.mean(train_losses)
         avg_val_loss = np.mean(val_losses)
