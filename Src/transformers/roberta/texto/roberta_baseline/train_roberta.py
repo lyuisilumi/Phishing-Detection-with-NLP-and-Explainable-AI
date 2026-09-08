@@ -29,7 +29,6 @@ RANDOM_STATE = 42
 
 
 class RobertaDataset(Dataset):
-    """Dataset PyTorch para o RoBERTa Baseline."""
 
     def __init__(self, tokenized_data: dict[str, Any]) -> None:
         self.input_ids = tokenized_data["input_ids"]
@@ -67,7 +66,6 @@ def evaluate_model(
     device: torch.device,
     criterion: nn.Module
 ) -> dict[str, Any]:
-    """Avalia o modelo e retorna loss media e metricas."""
     model.eval()
     losses = []
     predictions = []
@@ -128,7 +126,7 @@ def train_model(
     dataset_path: str | Path = DEFAULT_DATASET_FILE,
     model_name: str = MODEL_NAME,
     max_length: int = 128,
-    epochs: int = 1, # Ajustado para 1 epoca conforme o walkthrough
+    epochs: int = 3,
     batch_size: int = 16,
     learning_rate: float = 2e-5,
 ) -> dict[str, Any]:

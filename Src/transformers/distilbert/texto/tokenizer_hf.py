@@ -93,7 +93,6 @@ def prepare_transformer_data(
     model_name: str = "distilbert-base-uncased",
     max_length: int = 128,
 ) -> dict[str, dict[str, Any]]:
-    """Carrega, divide e tokeniza o dataset para treinamento futuro com DistilBERT."""
     df = load_dataset(path)
     train_df, validation_df, test_df = split_dataset(df)
     tokenizer = load_tokenizer(model_name)

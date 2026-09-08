@@ -18,10 +18,6 @@ def clean_text(text: str) -> str:
     
     text_str = str(text).lower()
     
-    # ==========================================
-    # FILTROS DE EXCLUSÃO COMPLETA (Early Return)
-    # ==========================================
-    
     # 5. Alta densidade de links (> 5 links) -> remover completamente
     links_count = len(re.findall(r'(?:http[s]?://|www\.)\S+', text_str))
     if links_count > 5:
@@ -35,8 +31,7 @@ def clean_text(text: str) -> str:
         return ""
     if sum(1 for p in weak_spam if re.search(p, text_str)) >= 2:
         return ""
-        
-    # 3 e 8. Emails estruturados (Listas longas e Newsletters) -> remover completamente
+    
     if len(re.findall(r'\b\d+[\.\)]\s', text_str)) > 10 and links_count > 2:
         return ""
         
@@ -49,25 +44,15 @@ def clean_text(text: str) -> str:
 
     if any(re.search(p, text_str) for p in newsletter_patterns) and links_count > 2:
         return ""
-    
-    # remover threads de email
-    text_str = re.sub(r'on .* wrote:.*', ' ', text_str)
 
-    # remover citações (>)
+    text_str = re.sub(r'on .* wrote:.*', ' ', text_str)
     text_str = re.sub(r'>+.*', ' ', text_str)
 
-    # remover headers tipo from:, subject:, date:
     text_str = re.sub(r'(from|subject|date):.*', ' ', text_str)
-
-    # cortar emails muito grandes (ex: mailing list)
     if len(text_str.split()) > 400:
         text_str = ' '.join(text_str.split()[:200])
 
-    # ==========================================
-    # REMOÇÃO DE TRECHOS (Replace/Regex)
-    # ==========================================
-    
-    # remover URLs
+
     text_str = re.sub(r'(?:http[s]?://|www\.)\S+', ' ', text_str)
     
     phrases_to_remove = [
@@ -107,7 +92,7 @@ def clean_text(text: str) -> str:
     return text_str
 
 def normalize_label(value) -> int | None:
-    """Normaliza as labels para 1 (phishing/spam) ou 0 (legítimo)."""
+    """Normaliza as labels para 1  ou 0."""
     if pd.isna(value):
         return None
         
@@ -130,15 +115,13 @@ def normalize_label(value) -> int | None:
         return 1
     if value_str in legit_terms:
         return 0
-        
-    # Match de palavras
+    
     words = set(re.findall(r'\w+', value_str))
     if words.intersection(phishing_terms):
         return 1
     if words.intersection(legit_terms):
         return 0
-        
-    # Numérico textual
+
     try:
         val_num = float(value_str)
         if val_num >= 1:
@@ -259,10 +242,10 @@ def main():
     # Remover textos vazios gerados após limpeza
     df_final = df_final[df_final["text"].str.strip() != ""]
     
-    # Remover nulos (label nulo também descarta)
+    # Remover nulos 
     df_final = df_final.dropna(subset=["text", "label"])
     
-    # Remover textos curtos (< 20 caracteres)
+    # Remover textos curtos 
     df_final = df_final[df_final["text"].str.len() >= 20]
     
     # Remover duplicados pelo texto

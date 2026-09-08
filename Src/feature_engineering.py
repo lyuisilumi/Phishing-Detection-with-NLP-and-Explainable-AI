@@ -23,16 +23,14 @@ def feature_engineering():
         print("[ERRO] O dataset base está vazio.")
         return
 
-    # Extrai as Features (Imutabilidade via processo que retorna novo DataFrame)
+    # Extrai as Features
     df_enriched = FeatureExtractor.process_dataframe(df_base)
     
     # Identificar apenas as novas features
     feature_cols = [c for c in df_enriched.columns if c not in df_base.columns]
-    
-    # Sanitização extra: garante zero nulos e formatação estrita
     df_enriched[feature_cols] = df_enriched[feature_cols].fillna(0)
     
-    # Reordenação e categorização lógica das colunas ("cada coisa no seu lugar")
+    # Reordenação e categorização lógica das colunas
     base_cols = list(df_base.columns)
     
     social_engineering_lexicons = [
@@ -72,10 +70,7 @@ def feature_engineering():
         email_pattern_features
     )
     
-    # Filtra colunas reais para evitar KeyError se houver alguma discrepância futura
     final_cols = [col for col in logical_column_order if col in df_enriched.columns]
-    
-    # Garante que nenhuma coluna do DataFrame seja descartada silenciosamente
     unmapped_cols = [col for col in df_enriched.columns if col not in final_cols]
     if unmapped_cols:
         print(f"[AVISO] Colunas extras identificadas e movidas ao fim do dataset: {unmapped_cols}")
@@ -94,8 +89,6 @@ def feature_engineering():
         print(f"\n[*] Distribuição da coluna 'label':")
         print(df_enriched["label"].value_counts().to_string())
     print("=====================================================")
-    
-    # Persiste o resultado
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     df_enriched.to_csv(OUTPUT_FILE, index=False, encoding="utf-8")
     
