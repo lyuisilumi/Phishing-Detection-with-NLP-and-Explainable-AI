@@ -187,6 +187,7 @@ def train_model(
             f"loss={validation_metrics['loss']:.4f} "
             f"accuracy={validation_metrics['accuracy']:.4f} "
             f"f1={validation_metrics['f1_score']:.4f}"
+            f"\n{classification_report(y_true, y_pred, target_names=["Legitimate", "Phishing"], zero_division=0)}"
         )
 
     print("Calculando metricas no conjunto de teste...")
