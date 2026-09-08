@@ -253,8 +253,7 @@ def train_model(
             f"loss={validation_metrics['loss_total']:.4f} (phish={validation_metrics['loss_phish']:.4f}) "
             f"accuracy={validation_metrics['accuracy']:.4f} "
             f"f1={validation_metrics['f1_score']:.4f}"
-            f"\n{classification_report(y_true, y_pred, target_names=["Legitimate", "Phishing"], zero_division=0)}"
-        )
+            )
 
     print("Calculando metricas no conjunto de teste...")
     test_metrics = evaluate_model(model, test_loader, device, criterion)
