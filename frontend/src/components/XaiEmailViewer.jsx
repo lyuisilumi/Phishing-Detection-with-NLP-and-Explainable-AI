@@ -56,7 +56,7 @@ export const CATEGORY_STYLES = {
     mark: 'bg-sky-500/25 text-sky-100 border-b-2 border-sky-400 hover:bg-sky-500/40',
     dot: 'bg-sky-400',
     bar: 'bg-sky-400',
-    title: 'Atenção Semântica (Transformer)',
+    title: 'Saliência Neural (Input×Grad)',
   },
 };
 
@@ -236,7 +236,7 @@ export default function XaiEmailViewer({ body, highlights = [], verdict }) {
               activeHighlight.transformer_saliency !== null && (
                 <div>
                   <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                    Gradiente [CLS]
+                    Saliência Grad.
                   </span>
                   <span className="text-sm font-bold font-mono text-sky-300">
                     {(activeHighlight.transformer_saliency * 100).toFixed(0)}%
@@ -253,7 +253,7 @@ export default function XaiEmailViewer({ body, highlights = [], verdict }) {
               ? 'Passe o mouse ou clique sobre qualquer trecho destacado no e-mail acima para inspecionar a justificativa XAI e o mapeamento MITRE ATT&CK.'
               : verdict === 'Legítimo'
               ? 'Nenhum gatilho de manipulação psicológica, link suspeito ou termo de coerção foi detectado neste e-mail.'
-              : 'Análise concluída pelo modelo Transformer.'}
+              : 'Análise concluída pelo modelo de IA.'}
           </span>
         </div>
       )}

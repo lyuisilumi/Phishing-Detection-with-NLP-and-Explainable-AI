@@ -12,6 +12,21 @@ import ResultDashboard from './components/ResultDashboard';
 import { analyzeEmail, fetchAvailableModels, checkBackendHealth } from './services/api';
 import { SAMPLE_EMAILS, DEFAULT_MODELS } from './data/sampleEmails';
 
+const applyFrontendModelMetrics = (model) => {
+  if (!model) return model;
+  const local = DEFAULT_MODELS.find((d) => d.id === model.id);
+  if (!local) return model;
+  return {
+    ...model,
+    accuracy: local.accuracy,
+    precision: local.precision,
+    recall: local.recall,
+    f1_score: local.f1_score,
+    badge: local.badge,
+    description: local.description,
+  };
+};
+
 export default function App() {
   const initialSample = SAMPLE_EMAILS[0];
 
@@ -37,7 +52,7 @@ export default function App() {
     fetchAvailableModels()
       .then((data) => {
         if (data?.models?.length) {
-          setModels(data.models);
+          setModels(data.models.map(applyFrontendModelMetrics));
         }
       })
       .catch(() => {
@@ -82,7 +97,11 @@ export default function App() {
         body,
         model: selectedModel,
       });
-      setResult(data);
+      setResult(
+        data?.model_used
+          ? { ...data, model_used: applyFrontendModelMetrics(data.model_used) }
+          : data
+      );
       setAnalyzedBody(body);
       setBackendOnline(true);
     } catch (err) {
@@ -116,7 +135,7 @@ export default function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Detecção de Phishing e Engenharia Social com Modelos Transformers (DistilBERT &amp; RoBERTa) e Explainable AI
+                Detecção de Phishing e Engenharia Social com Modelos Transformers (DistilBERT &amp; RoBERTa), Deep Learning (BiLSTM &amp; LSTM) e Explainable AI
               </p>
             </div>
           </div>
@@ -198,7 +217,7 @@ export default function App() {
 
       {/* Rodapé Acadêmico */}
       <footer className="border-t border-slate-900 bg-slate-950 py-4 px-6 text-center text-xs text-slate-500">
-        Ambiente de Demonstração Prática — Detecção de Phishing com Transformers (DistilBERT / RoBERTa), Engenharia Social e Explainable AI (XAI)
+        Ambiente de Demonstração Prática — Detecção de Phishing com Transformers (DistilBERT / RoBERTa), Deep Learning (BiLSTM / LSTM), Engenharia Social e Explainable AI (XAI)
       </footer>
     </div>
   );

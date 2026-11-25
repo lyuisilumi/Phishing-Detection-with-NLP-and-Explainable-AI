@@ -59,10 +59,10 @@ class PhishingExplainer:
             "description": "Hiperlink externo, endereço IP direto, encurtador de URL ou domínio com padrão de phishing.",
         },
         "transformer_attention": {
-            "label": "Atenção Semântica (Transformer)",
-            "mitre": "XAI — Input×Gradient & Self-Attention Saliency",
+            "label": "Atenção / Saliência Neural (XAI)",
+            "mitre": "XAI — Input×Gradient Saliency",
             "color": "sky",
-            "description": "Token com alta contribuição nos gradientes de atenção do modelo Transformer para a predição.",
+            "description": "Token com alta contribuição nos gradientes de entrada do modelo neural (Transformer ou LSTM/BiLSTM) para a predição.",
         },
     }
 
@@ -318,12 +318,82 @@ class PhishingExplainer:
         return word_spans
 
     @classmethod
+    def compute_recurrent_token_saliency(
+        cls,
+        text: str,
+        model: torch.nn.Module,
+        tokenizer: Any,
+        device: torch.device,
+        social_features: Optional[torch.Tensor] = None,
+    ) -> List[Dict[str, Any]]:
+        """
+        Calcula a saliência de cada palavra usando Input × Gradient nos embeddings
+        das arquiteturas recorrentes (LSTM / BiLSTM).
+        """
+        if not text or not text.strip():
+            return []
+
+        try:
+            input_ids, token_spans = tokenizer.encode_with_spans(text)
+        except Exception:
+            return []
+
+        if not token_spans:
+            return []
+
+        lengths = torch.tensor([len(token_spans)], dtype=torch.long)
+        input_ids = input_ids.to(device)
+
+        model.zero_grad()
+        embeds = model.embedding(input_ids).detach().requires_grad_(True)
+
+        try:
+            with torch.backends.cudnn.flags(enabled=False):
+                logits = model(
+                    inputs_embeds=embeds,
+                    lengths=lengths,
+                    social_features=social_features,
+                )
+                target_logit = logits[0, 0]
+                target_logit.backward()
+
+            grad = embeds.grad[0]
+            token_scores = (grad * embeds[0]).norm(dim=-1).detach().cpu().numpy()
+        except Exception:
+            return []
+
+        word_spans: List[Dict[str, Any]] = []
+        for pos_idx, w_start, w_end, w_text in token_spans:
+            clean_w = re.sub(r"^[^\w]+|[^\w]+$", "", w_text)
+            if len(clean_w) < 3:
+                continue
+            word_spans.append({
+                "start": w_start,
+                "end": w_end,
+                "text": w_text,
+                "raw_score": float(token_scores[pos_idx]),
+            })
+
+        if not word_spans:
+            return []
+
+        max_sc = max(s["raw_score"] for s in word_spans) or 1.0
+        min_sc = min(s["raw_score"] for s in word_spans)
+        denom = (max_sc - min_sc) if max_sc > min_sc else 1.0
+
+        for s in word_spans:
+            s["score"] = round((s["raw_score"] - min_sc) / denom, 4)
+
+        return word_spans
+
+    @classmethod
     def extract_highlights(
         cls,
         body: str,
         saliency_spans: Optional[List[Dict[str, Any]]] = None,
         is_phishing: bool = True,
         probability: float = 0.5,
+        model_family: str = "transformer",
     ) -> Tuple[List[Dict[str, Any]], Dict[str, float]]:
         """
         Identifica todas as palavras, expressões, URLs e tokens de alta saliência no corpo do e-mail,
@@ -428,6 +498,11 @@ class PhishingExplainer:
                 if len(clean_token) < 4 or clean_token in stopwords_ignore:
                     continue
                 meta = cls.CATEGORY_METADATA["transformer_attention"]
+                layer_desc = (
+                    "nos embeddings da rede recorrente (LSTM/BiLSTM)"
+                    if model_family == "deep_learning"
+                    else "nas camadas de atenção do Transformer"
+                )
                 candidates.append({
                     "start": sp["start"],
                     "end": sp["end"],
@@ -437,7 +512,7 @@ class PhishingExplainer:
                     "mitre": meta["mitre"],
                     "weight": round(float(sp["score"]) * 0.85, 3),
                     "transformer_saliency": round(float(sp["score"]), 3),
-                    "reason": f"Alta atribuição de gradiente (score={sp['score']:.2f}) nas camadas de atenção do Transformer.",
+                    "reason": f"Alta atribuição de gradiente (score={sp['score']:.2f}) {layer_desc}.",
                 })
                 added_attn += 1
 

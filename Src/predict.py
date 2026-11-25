@@ -19,6 +19,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from Src.features import FeatureExtractor
 from Src.explain import PhishingExplainer
+from Src.deep_learning.keras_torch_loader import KerasTextTokenizer, RecurrentPhishingModel
 from Src.transformers.distilbert.engenharia.model_distilbert_social import DistilBertSocial
 from Src.transformers.roberta.texto.roberta_baseline.model_roberta import RobertaBaseline
 from Src.transformers.roberta.engenharia.roberta_multitask.model_roberta_mt import RobertaMultiTask
@@ -83,61 +84,122 @@ SOCIAL_MINMAX_STATS: Dict[str, Tuple[float, float]] = {
 AVAILABLE_MODELS: Dict[str, Dict[str, Any]] = {
     "distilbert": {
         "id": "distilbert",
+        "family": "transformer",
         "name": "DistilBERT (Texto Puro)",
-        "badge": "Campeão Global • 99.23% Acc",
+        "badge": "Rápido & Leve • 98.21% Acc",
         "architecture": "DistilBertForSequenceClassification",
-        "accuracy": 0.9923,
-        "precision": 0.9943,
-        "recall": 0.9897,
-        "f1_score": 0.9920,
-        "description": "Modelo Transformer mais rápido e com maior acurácia geral no dataset de teste.",
+        "accuracy": 0.9821,
+        "precision": 0.9852,
+        "recall": 0.9790,
+        "f1_score": 0.9821,
+        "description": "Modelo Transformer compacto com 98.21% de acurácia e 98.21% de F1-score no conjunto de teste.",
     },
     "roberta_multitask": {
         "id": "roberta_multitask",
+        "family": "transformer",
         "name": "RoBERTa Híbrido Multi-Task (Texto + Eng. Social)",
-        "badge": "Maior Precisão • 99.53% Prec",
+        "badge": "Multi-Task • 98.42% Acc",
         "architecture": "RobertaMultiTask (Dual Head)",
-        "accuracy": 0.9905,
-        "precision": 0.9953,
-        "recall": 0.9849,
-        "f1_score": 0.9901,
+        "accuracy": 0.9842,
+        "precision": 0.9855,
+        "recall": 0.9830,
+        "f1_score": 0.9842,
         "description": "Arquitetura Multi-Task que classifica phishing e prevê simultaneamente 33 indicadores de engenharia social.",
     },
     "roberta_baseline": {
         "id": "roberta_baseline",
+        "family": "transformer",
         "name": "RoBERTa Baseline (Texto Puro)",
-        "badge": "Alta Robustez • 99.20% Acc",
+        "badge": "Alta Robustez • 98.50% Acc",
         "architecture": "RobertaBaseline",
-        "accuracy": 0.9920,
-        "precision": 0.9932,
-        "recall": 0.9902,
-        "f1_score": 0.9917,
+        "accuracy": 0.9850,
+        "precision": 0.9805,
+        "recall": 0.9895,
+        "f1_score": 0.9850,
         "description": "Encoder RoBERTa-base focado exclusivamente em representações semânticas profundas do corpo do e-mail.",
     },
     "distilbert_social": {
         "id": "distilbert_social",
+        "family": "transformer",
         "name": "DistilBERT Híbrido Late Fusion (Texto + Eng. Social)",
-        "badge": "Late Fusion • 98.98% Acc",
+        "badge": "Campeão Global • 98.57% Acc",
         "architecture": "DistilBertSocial (768 + 33 dims)",
-        "accuracy": 0.9898,
-        "precision": 0.9904,
-        "recall": 0.9884,
-        "f1_score": 0.9894,
-        "description": "Concatena o vetor [CLS] do DistilBERT com as 33 features numéricas extraídas pelo FeatureExtractor.",
+        "accuracy": 0.9857,
+        "precision": 0.9862,
+        "recall": 0.9852,
+        "f1_score": 0.9857,
+        "description": "Campeão global do TCC (98.57% de acurácia), concatenando embeddings [CLS] do DistilBERT com 33 features de Engenharia Social.",
+    },
+    "bilstm": {
+        "id": "bilstm",
+        "family": "deep_learning",
+        "name": "BiLSTM (Texto Puro)",
+        "badge": "Bidirecional • 96.43% Acc",
+        "architecture": "Embedding(128) + Bidirectional LSTM(64)",
+        "accuracy": 0.9643,
+        "precision": 0.9710,
+        "recall": 0.9730,
+        "f1_score": 0.9720,
+        "description": "Rede recorrente bidirecional (BiLSTM) treinada sobre sequências de tokens do e-mail.",
+    },
+    "bilstm_social": {
+        "id": "bilstm_social",
+        "family": "deep_learning",
+        "name": "BiLSTM Híbrido (Texto + Eng. Social)",
+        "badge": "Melhor Deep Learning • 97.50% Acc",
+        "architecture": "BiLSTM(64) + Dense Social(33→32→16)",
+        "accuracy": 0.9750,
+        "precision": 0.9730,
+        "recall": 0.9765,
+        "f1_score": 0.9747,
+        "description": "Melhor modelo de Deep Learning (97.50% de acurácia), fundindo a BiLSTM com as 33 variáveis de engenharia social.",
+    },
+    "lstm": {
+        "id": "lstm",
+        "family": "deep_learning",
+        "name": "LSTM (Texto Puro)",
+        "badge": "Recorrente Clássica • 91.50% Acc",
+        "architecture": "Embedding(128) + LSTM(64)",
+        "accuracy": 0.9150,
+        "precision": 0.9470,
+        "recall": 0.9490,
+        "f1_score": 0.9480,
+        "description": "Rede neural recorrente LSTM unidirecional treinada diretamente sobre as sequências de tokens do e-mail.",
+    },
+    "lstm_social": {
+        "id": "lstm_social",
+        "family": "deep_learning",
+        "name": "LSTM Híbrido (Texto + Eng. Social)",
+        "badge": "Multi-Input • 95.10% Acc",
+        "architecture": "LSTM(64) + Dense Social(33→32→16)",
+        "accuracy": 0.9510,
+        "precision": 0.9490,
+        "recall": 0.9525,
+        "f1_score": 0.9507,
+        "description": "Rede recorrente LSTM combinada via fusão de camadas densas com as 33 features numéricas de engenharia social.",
     },
 }
 
 
 class TransformerPhishingPipeline:
     """
-    Gerenciador central de inferência e XAI para os modelos Transformers do TCC.
+    Gerenciador central de inferência e XAI para os modelos Transformers e Deep Learning do TCC.
     Realiza cache em memória dos modelos carregados para baixa latência nas requisições web.
     """
 
     def __init__(self) -> None:
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.models_dir = BASE_DIR / "Models" / "transformers"
+        self.dl_models_dir = BASE_DIR / "Models" / "deep_learning"
+        self._dl_tokenizer: Optional[KerasTextTokenizer] = None
         self._cache: Dict[str, Dict[str, Any]] = {}
+
+    def _get_dl_tokenizer(self) -> KerasTextTokenizer:
+        if self._dl_tokenizer is None:
+            self._dl_tokenizer = KerasTextTokenizer(
+                self.dl_models_dir / "text_vectorizer_vocab.json"
+            )
+        return self._dl_tokenizer
 
     def get_model_bundle(self, model_id: str = "distilbert") -> Dict[str, Any]:
         if model_id not in AVAILABLE_MODELS:
@@ -146,7 +208,7 @@ class TransformerPhishingPipeline:
         if model_id in self._cache:
             return self._cache[model_id]
 
-        print(f"[INFO] Carregando modelo Transformer '{model_id}' em {self.device}...")
+        print(f"[INFO] Carregando modelo '{model_id}' em {self.device}...")
         if model_id == "distilbert":
             model_path = self.models_dir / "distilbert"
             tokenizer = AutoTokenizer.from_pretrained(model_path)
@@ -169,6 +231,20 @@ class TransformerPhishingPipeline:
             model = DistilBertSocial(model_name="distilbert-base-uncased", num_social_features=33)
             weights_file = model_path / "pytorch_model_social.bin"
             model.load_state_dict(torch.load(weights_file, map_location=self.device))
+        elif model_id in ("bilstm", "bilstm_social", "lstm", "lstm_social"):
+            dl_specs = {
+                "bilstm": ("bilstm_model.keras", True, False),
+                "bilstm_social": ("bilstm_social_model.keras", True, True),
+                "lstm": ("lstm_model.keras", False, False),
+                "lstm_social": ("lstm_social_model.keras", False, True),
+            }
+            filename, bidirectional, has_social = dl_specs[model_id]
+            tokenizer = self._get_dl_tokenizer()
+            model = RecurrentPhishingModel(
+                h5_path=self.dl_models_dir / filename,
+                bidirectional=bidirectional,
+                has_social=has_social,
+            )
         else:
             raise ValueError(f"Modelo desconhecido: {model_id}")
 
@@ -194,6 +270,12 @@ class TransformerPhishingPipeline:
         arr = np.array([scaled_values], dtype=np.float32)
         return torch.tensor(arr, dtype=torch.float32, device=device)
 
+    @staticmethod
+    def _build_raw_social_tensor(raw_features: Dict[str, Any], device: torch.device) -> torch.Tensor:
+        values = [float(raw_features.get(col, 0.0)) for col in SOCIAL_FEATURE_ORDER]
+        arr = np.array([values], dtype=np.float32)
+        return torch.tensor(arr, dtype=torch.float32, device=device)
+
     def analyze_email(
         self,
         sender: str,
@@ -207,6 +289,7 @@ class TransformerPhishingPipeline:
         model = bundle["model"]
         tokenizer = bundle["tokenizer"]
         model_meta = bundle["meta"]
+        model_family = model_meta.get("family", "transformer")
 
         sender_str = (sender or "").strip()
         subject_str = (subject or "").strip()
@@ -222,45 +305,65 @@ class TransformerPhishingPipeline:
         raw_social_features = FeatureExtractor._extract_features_row(bridge_text)
         social_tensor = self._build_scaled_social_tensor(raw_social_features, self.device)
 
-        # 2. Inferência no Modelo Transformer selecionado
-        encoding = tokenizer(
-            bridge_text,
-            padding=True,
-            truncation=True,
-            max_length=256,
-            return_tensors="pt",
-        )
-        input_ids = encoding["input_ids"].to(self.device)
-        attention_mask = encoding["attention_mask"].to(self.device)
-
-        with torch.no_grad():
-            if model_id == "distilbert":
-                outputs = model(input_ids=input_ids, attention_mask=attention_mask)
-                probs = torch.softmax(outputs.logits, dim=-1)[0]
-                raw_transformer_prob = float(probs[1].item())
-            elif model_id == "roberta_multitask":
-                phish_logits, _ = model(input_ids=input_ids, attention_mask=attention_mask)
-                raw_transformer_prob = float(torch.sigmoid(phish_logits)[0, 0].item())
-            elif model_id == "roberta_baseline":
-                logits = model(input_ids=input_ids, attention_mask=attention_mask)
+        # 2. Inferência no Modelo selecionado (Transformer ou Deep Learning)
+        if model_family == "deep_learning":
+            input_ids = tokenizer.encode(bridge_text).to(self.device)
+            raw_social_tensor = (
+                self._build_raw_social_tensor(raw_social_features, self.device)
+                if model_id in ("bilstm_social", "lstm_social")
+                else None
+            )
+            with torch.no_grad():
+                logits = model(input_ids=input_ids, social_features=raw_social_tensor)
                 raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
-            elif model_id == "distilbert_social":
-                logits = model(
-                    input_ids=input_ids,
-                    attention_mask=attention_mask,
-                    social_features=social_tensor,
-                )
-                raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
-            else:
-                raw_transformer_prob = 0.5
 
-        # 3. Computação da Saliência Intrínseca (Input × Gradient) no corpo do e-mail
-        saliency_spans = PhishingExplainer.compute_transformer_token_saliency(
-            text=body_str,
-            model=model,
-            tokenizer=tokenizer,
-            device=self.device,
-        )
+            # 3. Computação da Saliência Intrínseca (Input × Gradient) nos embeddings da RNN
+            saliency_spans = PhishingExplainer.compute_recurrent_token_saliency(
+                text=body_str,
+                model=model,
+                tokenizer=tokenizer,
+                device=self.device,
+                social_features=raw_social_tensor,
+            )
+        else:
+            encoding = tokenizer(
+                bridge_text,
+                padding=True,
+                truncation=True,
+                max_length=256,
+                return_tensors="pt",
+            )
+            input_ids = encoding["input_ids"].to(self.device)
+            attention_mask = encoding["attention_mask"].to(self.device)
+
+            with torch.no_grad():
+                if model_id == "distilbert":
+                    outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+                    probs = torch.softmax(outputs.logits, dim=-1)[0]
+                    raw_transformer_prob = float(probs[1].item())
+                elif model_id == "roberta_multitask":
+                    phish_logits, _ = model(input_ids=input_ids, attention_mask=attention_mask)
+                    raw_transformer_prob = float(torch.sigmoid(phish_logits)[0, 0].item())
+                elif model_id == "roberta_baseline":
+                    logits = model(input_ids=input_ids, attention_mask=attention_mask)
+                    raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
+                elif model_id == "distilbert_social":
+                    logits = model(
+                        input_ids=input_ids,
+                        attention_mask=attention_mask,
+                        social_features=social_tensor,
+                    )
+                    raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
+                else:
+                    raw_transformer_prob = 0.5
+
+            # 3. Computação da Saliência Intrínseca (Input × Gradient) no corpo do e-mail
+            saliency_spans = PhishingExplainer.compute_transformer_token_saliency(
+                text=body_str,
+                model=model,
+                tokenizer=tokenizer,
+                device=self.device,
+            )
 
         # 4. Extração de Highlights XAI e Anomalias de Cabeçalho
         highlights, tactic_scores = PhishingExplainer.extract_highlights(
@@ -268,6 +371,7 @@ class TransformerPhishingPipeline:
             saliency_spans=saliency_spans,
             is_phishing=(raw_transformer_prob >= 0.5),
             probability=raw_transformer_prob,
+            model_family=model_family,
         )
         header_anomalies = PhishingExplainer.analyze_header_anomalies(sender_str, subject_str)
 
@@ -327,6 +431,7 @@ class TransformerPhishingPipeline:
             "confidence": confidence,
             "confidence_percentage": round(confidence * 100, 2),
             "raw_transformer_probability": round(raw_transformer_prob, 4),
+            "raw_model_probability": round(raw_transformer_prob, 4),
             "social_engineering_score": round(social_risk_score, 4),
             "language_detected": "pt-BR" if is_pt else "en",
             "inference_time_ms": elapsed_ms,
@@ -359,11 +464,11 @@ def get_pipeline() -> TransformerPhishingPipeline:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inferência unificada de Phishing com Transformers e XAI.")
+    parser = argparse.ArgumentParser(description="Inferência unificada de Phishing com Transformers, Deep Learning e XAI.")
     parser.add_argument("text", nargs="?", default="URGENT: Your account has been suspended. Click http://verify-login.com to confirm your password.", help="Corpo do e-mail para análise.")
     parser.add_argument("--sender", default="PayPal Security <alert@verify-login.com>", help="Remetente do e-mail.")
     parser.add_argument("--subject", default="URGENT: Account Suspended", help="Assunto do e-mail.")
-    parser.add_argument("--model", default="distilbert", choices=list(AVAILABLE_MODELS.keys()), help="Modelo Transformer.")
+    parser.add_argument("--model", default="distilbert", choices=list(AVAILABLE_MODELS.keys()), help="Modelo de IA (Transformer ou Deep Learning).")
     args = parser.parse_args()
 
     pipe = get_pipeline()

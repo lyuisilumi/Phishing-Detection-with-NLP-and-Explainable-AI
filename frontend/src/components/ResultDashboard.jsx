@@ -22,7 +22,7 @@ export default function ResultDashboard({ result, analyzedBody }) {
           <BrainCircuit className="w-8 h-8 text-indigo-400" />
         </div>
         <h2 className="text-lg font-bold text-slate-200 mb-2">
-          Dashboard de Inferência Transformer &amp; Explainable AI (XAI)
+          Dashboard de Inferência NLP &amp; Explainable AI (XAI)
         </h2>
         <p className="text-sm text-slate-400 max-w-md leading-relaxed mb-6">
           Preencha os campos do simulador de e-mail ao lado (ou selecione um dos cenários de demonstração) e clique em{' '}
@@ -35,7 +35,7 @@ export default function ResultDashboard({ result, analyzedBody }) {
               1. Deep NLP
             </span>
             <p className="text-xs text-slate-400">
-              Tokenização Hugging Face e atenção multi-head com DistilBERT / RoBERTa.
+              Inferência neural com Transformers (DistilBERT / RoBERTa) e Deep Learning (BiLSTM / LSTM).
             </p>
           </div>
           <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">

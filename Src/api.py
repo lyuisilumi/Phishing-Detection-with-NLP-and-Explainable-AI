@@ -24,7 +24,10 @@ class EmailAnalysisRequest(BaseModel):
     sender: str = Field(default="", description="Nome e endereço de e-mail do remetente")
     subject: str = Field(default="", description="Título / Assunto do e-mail")
     body: str = Field(..., min_length=1, description="Corpo do e-mail a ser analisado pelos modelos")
-    model: str = Field(default="distilbert", description="Identificador do modelo Transformer (distilbert, roberta_multitask, roberta_baseline, distilbert_social)")
+    model: str = Field(
+        default="distilbert",
+        description="Identificador do modelo de IA (distilbert, roberta_multitask, roberta_baseline, distilbert_social, bilstm, bilstm_social, lstm, lstm_social)",
+    )
 
 
 class HighlightItem(BaseModel):
@@ -53,6 +56,7 @@ class EmailAnalysisResponse(BaseModel):
     confidence: float
     confidence_percentage: float
     raw_transformer_probability: float
+    raw_model_probability: Optional[float] = None
     social_engineering_score: float
     language_detected: str
     inference_time_ms: float
@@ -76,9 +80,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="PhishGuard XAI — API de Detecção de Phishing com Transformers",
-    description="Back-end de inferência NLP (DistilBERT / RoBERTa) e Explainable AI (XAI) para o TCC de Ciência da Computação.",
-    version="1.0.0",
+    title="PhishGuard XAI — API de Detecção de Phishing com Transformers e Deep Learning",
+    description="Back-end de inferência NLP (DistilBERT, RoBERTa, BiLSTM e LSTM) e Explainable AI (XAI) para o TCC de Ciência da Computação.",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -118,6 +122,12 @@ def list_models() -> Dict[str, Any]:
 def analyze_email_endpoint(payload: EmailAnalysisRequest) -> Dict[str, Any]:
     if not payload.body or not payload.body.strip():
         raise HTTPException(status_code=400, detail="O corpo do e-mail (body) não pode estar vazio.")
+
+    if payload.model not in AVAILABLE_MODELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Modelo inválido '{payload.model}'. Modelos disponíveis: {', '.join(AVAILABLE_MODELS.keys())}",
+        )
 
     try:
         pipe = get_pipeline()

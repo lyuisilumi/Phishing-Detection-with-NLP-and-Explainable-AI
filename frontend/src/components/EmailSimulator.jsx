@@ -49,6 +49,50 @@ export default function EmailSimulator({
   };
 
   const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const transformerModels = models.filter((m) => m.family !== 'deep_learning');
+  const dlModels = models.filter((m) => m.family === 'deep_learning');
+
+  const renderModelCard = (m, isDeepLearning = false) => {
+    const active = selectedModel === m.id;
+    return (
+      <button
+        key={m.id}
+        type="button"
+        onClick={() => setSelectedModel(m.id)}
+        className={`text-left p-2.5 rounded-lg border transition-all ${
+          active
+            ? isDeepLearning
+              ? 'bg-cyan-600/15 border-cyan-500/60 text-white shadow-sm'
+              : 'bg-indigo-600/15 border-indigo-500/60 text-white shadow-sm'
+            : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs font-semibold truncate">{m.name}</span>
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              active
+                ? isDeepLearning
+                  ? 'bg-cyan-400'
+                  : 'bg-indigo-400'
+                : 'bg-slate-700'
+            }`}
+          />
+        </div>
+        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+          <span>Acc: <strong className="text-slate-200">{(m.accuracy * 100).toFixed(2)}%</strong></span>
+          <span>•</span>
+          {isDeepLearning ? (
+            <span>Rec: <strong className="text-slate-200">{(m.recall * 100).toFixed(2)}%</strong></span>
+          ) : (
+            <span>Prec: <strong className="text-slate-200">{(m.precision * 100).toFixed(2)}%</strong></span>
+          )}
+          <span>•</span>
+          <span>F1: <strong className="text-slate-200">{(m.f1_score * 100).toFixed(2)}%</strong></span>
+        </div>
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl overflow-hidden backdrop-blur-sm">
@@ -218,51 +262,37 @@ export default function EmailSimulator({
           </div>
         </div>
 
-        {/* Seletor de Arquitetura Transformer */}
-        <div className="rounded-xl bg-slate-950/40 border border-slate-800/80 p-3.5">
-          <div className="flex items-center justify-between mb-2">
+        {/* Seletor de Arquitetura de IA (Transformers & Deep Learning) */}
+        <div className="rounded-xl bg-slate-950/40 border border-slate-800/80 p-3.5 space-y-3">
+          <div className="flex items-center justify-between">
             <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
               <Cpu className="w-3.5 h-3.5 text-indigo-400" />
-              Pipeline do Modelo Transformer (Back-end PyTorch)
+              Arquitetura de IA (Transformers &amp; Deep Learning)
             </label>
             <span className="text-[11px] text-slate-400">
               {models.find((m) => m.id === selectedModel)?.badge}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {models.map((m) => {
-              const active = selectedModel === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedModel(m.id)}
-                  className={`text-left p-2.5 rounded-lg border transition-all ${
-                    active
-                      ? 'bg-indigo-600/15 border-indigo-500/60 text-white shadow-sm'
-                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-semibold truncate">{m.name}</span>
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        active ? 'bg-indigo-400' : 'bg-slate-700'
-                      }`}
-                    />
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
-                    <span>Acc: <strong className="text-slate-200">{(m.accuracy * 100).toFixed(2)}%</strong></span>
-                    <span>•</span>
-                    <span>Prec: <strong className="text-slate-200">{(m.precision * 100).toFixed(2)}%</strong></span>
-                    <span>•</span>
-                    <span>F1: <strong className="text-slate-200">{(m.f1_score * 100).toFixed(2)}%</strong></span>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="space-y-1.5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-300/90">
+              Transformers (DistilBERT &amp; RoBERTa)
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {transformerModels.map((m) => renderModelCard(m, false))}
+            </div>
           </div>
+
+          {dlModels.length > 0 && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-800/70">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-cyan-300/90">
+                Deep Learning — Redes Recorrentes (BiLSTM &amp; LSTM)
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {dlModels.map((m) => renderModelCard(m, true))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Corpo do E-mail (Body Textarea) */}
@@ -301,7 +331,7 @@ export default function EmailSimulator({
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-200" />
-                <span>Analisando com Transformer...</span>
+                <span>Analisando com IA...</span>
               </>
             ) : (
               <>
