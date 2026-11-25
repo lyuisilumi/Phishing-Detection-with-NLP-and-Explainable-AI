@@ -7,7 +7,7 @@ from sklearn.model_selection import train_test_split
 from transformers import AutoTokenizer
 
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+BASE_DIR = Path(__file__).resolve().parents[4]
 DEFAULT_DATASET_FILE = BASE_DIR / "Data" / "Processed" / "naser_unificado.csv"
 TEXT_COLUMN = "text"
 LABEL_COLUMN = "label"

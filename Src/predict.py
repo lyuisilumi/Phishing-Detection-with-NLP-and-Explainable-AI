@@ -1,4 +1,379 @@
-from classical_ml.predict_classical import main
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+CURRENT_DIR = Path(__file__).resolve().parent
+BASE_DIR = CURRENT_DIR.parent
+# Evita que a pasta local Src/transformers sombreie o pacote 'transformers' do Hugging Face
+sys.path = [p for p in sys.path if Path(p if p else ".").resolve() != CURRENT_DIR]
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+import numpy as np
+import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+from Src.features import FeatureExtractor
+from Src.explain import PhishingExplainer
+from Src.transformers.distilbert.engenharia.model_distilbert_social import DistilBertSocial
+from Src.transformers.roberta.texto.roberta_baseline.model_roberta import RobertaBaseline
+from Src.transformers.roberta.engenharia.roberta_multitask.model_roberta_mt import RobertaMultiTask
+from Src.transformers.bert.texto.bert_baseline.model_bert import BertBaseline
+from Src.transformers.bert.engenharia.model_bert_social import BertSocialModel
+
+
+# Ordem exata das 33 features no Data/Processed/naser_features.csv e estatísticas MinMax do treino
+SOCIAL_FEATURE_ORDER = [
+    "count_urgency_words", "has_urgency",
+    "count_fear_words", "has_fear",
+    "count_authority_words", "has_authority",
+    "count_action_words", "has_action",
+    "count_reward_words", "has_reward",
+    "has_sensitive_request", "has_technical_terms",
+    "num_links", "has_link",
+    "num_domains", "domain_count", "has_domain_keyword",
+    "has_ip_url", "has_shortened_url",
+    "num_words", "text_length", "avg_word_length", "num_unique_words",
+    "num_uppercase_words", "uppercase_ratio", "has_all_caps_words",
+    "num_exclamations", "num_questions", "has_many_exclamations",
+    "lexical_diversity", "max_word_repetition",
+    "has_reply_pattern", "has_forward_pattern",
+]
+
+SOCIAL_MINMAX_STATS: Dict[str, Tuple[float, float]] = {
+    "count_urgency_words": (0.0, 10.0),
+    "has_urgency": (0.0, 1.0),
+    "count_fear_words": (0.0, 6.0),
+    "has_fear": (0.0, 1.0),
+    "count_authority_words": (0.0, 23.0),
+    "has_authority": (0.0, 1.0),
+    "count_action_words": (0.0, 11.0),
+    "has_action": (0.0, 1.0),
+    "count_reward_words": (0.0, 14.0),
+    "has_reward": (0.0, 1.0),
+    "has_sensitive_request": (0.0, 1.0),
+    "has_technical_terms": (0.0, 1.0),
+    "num_links": (0.0, 26.0),
+    "has_link": (0.0, 1.0),
+    "num_domains": (0.0, 26.0),
+    "domain_count": (0.0, 26.0),
+    "has_domain_keyword": (0.0, 1.0),
+    "has_ip_url": (0.0, 1.0),
+    "has_shortened_url": (0.0, 1.0),
+    "num_words": (5.0, 1163.0),
+    "text_length": (20.0, 20947.0),
+    "avg_word_length": (2.0417, 64.5714),
+    "num_unique_words": (3.0, 437.0),
+    "num_uppercase_words": (0.0, 10.0),
+    "uppercase_ratio": (0.0, 0.2),
+    "has_all_caps_words": (0.0, 1.0),
+    "num_exclamations": (0.0, 71.0),
+    "num_questions": (0.0, 780.0),
+    "has_many_exclamations": (0.0, 1.0),
+    "lexical_diversity": (0.1099, 1.0),
+    "max_word_repetition": (1.0, 10.0),
+    "has_reply_pattern": (0.0, 1.0),
+    "has_forward_pattern": (0.0, 1.0),
+}
+
+AVAILABLE_MODELS: Dict[str, Dict[str, Any]] = {
+    "distilbert": {
+        "id": "distilbert",
+        "name": "DistilBERT (Texto Puro)",
+        "badge": "Campeão Global • 99.23% Acc",
+        "architecture": "DistilBertForSequenceClassification",
+        "accuracy": 0.9923,
+        "precision": 0.9943,
+        "recall": 0.9897,
+        "f1_score": 0.9920,
+        "description": "Modelo Transformer mais rápido e com maior acurácia geral no dataset de teste.",
+    },
+    "roberta_multitask": {
+        "id": "roberta_multitask",
+        "name": "RoBERTa Híbrido Multi-Task (Texto + Eng. Social)",
+        "badge": "Maior Precisão • 99.53% Prec",
+        "architecture": "RobertaMultiTask (Dual Head)",
+        "accuracy": 0.9905,
+        "precision": 0.9953,
+        "recall": 0.9849,
+        "f1_score": 0.9901,
+        "description": "Arquitetura Multi-Task que classifica phishing e prevê simultaneamente 33 indicadores de engenharia social.",
+    },
+    "roberta_baseline": {
+        "id": "roberta_baseline",
+        "name": "RoBERTa Baseline (Texto Puro)",
+        "badge": "Alta Robustez • 99.20% Acc",
+        "architecture": "RobertaBaseline",
+        "accuracy": 0.9920,
+        "precision": 0.9932,
+        "recall": 0.9902,
+        "f1_score": 0.9917,
+        "description": "Encoder RoBERTa-base focado exclusivamente em representações semânticas profundas do corpo do e-mail.",
+    },
+    "distilbert_social": {
+        "id": "distilbert_social",
+        "name": "DistilBERT Híbrido Late Fusion (Texto + Eng. Social)",
+        "badge": "Late Fusion • 98.98% Acc",
+        "architecture": "DistilBertSocial (768 + 33 dims)",
+        "accuracy": 0.9898,
+        "precision": 0.9904,
+        "recall": 0.9884,
+        "f1_score": 0.9894,
+        "description": "Concatena o vetor [CLS] do DistilBERT com as 33 features numéricas extraídas pelo FeatureExtractor.",
+    },
+}
+
+
+class TransformerPhishingPipeline:
+    """
+    Gerenciador central de inferência e XAI para os modelos Transformers do TCC.
+    Realiza cache em memória dos modelos carregados para baixa latência nas requisições web.
+    """
+
+    def __init__(self) -> None:
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.models_dir = BASE_DIR / "Models" / "transformers"
+        self._cache: Dict[str, Dict[str, Any]] = {}
+
+    def get_model_bundle(self, model_id: str = "distilbert") -> Dict[str, Any]:
+        if model_id not in AVAILABLE_MODELS:
+            model_id = "distilbert"
+
+        if model_id in self._cache:
+            return self._cache[model_id]
+
+        print(f"[INFO] Carregando modelo Transformer '{model_id}' em {self.device}...")
+        if model_id == "distilbert":
+            model_path = self.models_dir / "distilbert"
+            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            model = AutoModelForSequenceClassification.from_pretrained(model_path)
+        elif model_id == "roberta_multitask":
+            model_path = self.models_dir / "roberta_multitask"
+            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            model = RobertaMultiTask(model_name="roberta-base", num_social_features=33)
+            weights_file = model_path / "pytorch_model_mt.bin"
+            model.load_state_dict(torch.load(weights_file, map_location=self.device))
+        elif model_id == "roberta_baseline":
+            model_path = self.models_dir / "roberta_baseline"
+            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            model = RobertaBaseline(model_name="roberta-base", num_classes=1)
+            weights_file = model_path / "pytorch_model.bin"
+            model.load_state_dict(torch.load(weights_file, map_location=self.device))
+        elif model_id == "distilbert_social":
+            model_path = self.models_dir / "distilbert_social"
+            tokenizer = AutoTokenizer.from_pretrained(model_path)
+            model = DistilBertSocial(model_name="distilbert-base-uncased", num_social_features=33)
+            weights_file = model_path / "pytorch_model_social.bin"
+            model.load_state_dict(torch.load(weights_file, map_location=self.device))
+        else:
+            raise ValueError(f"Modelo desconhecido: {model_id}")
+
+        model.to(self.device)
+        model.eval()
+
+        bundle = {"model": model, "tokenizer": tokenizer, "meta": AVAILABLE_MODELS[model_id]}
+        self._cache[model_id] = bundle
+        return bundle
+
+    @staticmethod
+    def _build_scaled_social_tensor(raw_features: Dict[str, Any], device: torch.device) -> torch.Tensor:
+        scaled_values = []
+        for col in SOCIAL_FEATURE_ORDER:
+            val = float(raw_features.get(col, 0.0))
+            vmin, vmax = SOCIAL_MINMAX_STATS.get(col, (0.0, 1.0))
+            if vmax > vmin:
+                norm_val = (val - vmin) / (vmax - vmin)
+                norm_val = max(0.0, min(1.0, norm_val))
+            else:
+                norm_val = 0.0
+            scaled_values.append(norm_val)
+        arr = np.array([scaled_values], dtype=np.float32)
+        return torch.tensor(arr, dtype=torch.float32, device=device)
+
+    def analyze_email(
+        self,
+        sender: str,
+        subject: str,
+        body: str,
+        model_id: str = "distilbert",
+    ) -> Dict[str, Any]:
+        start_time = time.perf_counter()
+
+        bundle = self.get_model_bundle(model_id)
+        model = bundle["model"]
+        tokenizer = bundle["tokenizer"]
+        model_meta = bundle["meta"]
+
+        sender_str = (sender or "").strip()
+        subject_str = (subject or "").strip()
+        body_str = (body or "").strip()
+
+        # Texto unificado (Assunto + Corpo) conforme pipeline de pré-processamento do projeto
+        combined_text = f"{subject_str}\n{body_str}".strip() if subject_str else body_str
+        is_pt = PhishingExplainer.is_portuguese(combined_text)
+        bridge_text = PhishingExplainer.build_semantic_bridge_text(combined_text)
+
+        # 1. Extração das 33 features numéricas de Engenharia Social (FeatureExtractor)
+        # Passamos o bridge_text para que léxicos em inglês do FeatureExtractor também capturem termos traduzidos do PT
+        raw_social_features = FeatureExtractor._extract_features_row(bridge_text)
+        social_tensor = self._build_scaled_social_tensor(raw_social_features, self.device)
+
+        # 2. Inferência no Modelo Transformer selecionado
+        encoding = tokenizer(
+            bridge_text,
+            padding=True,
+            truncation=True,
+            max_length=256,
+            return_tensors="pt",
+        )
+        input_ids = encoding["input_ids"].to(self.device)
+        attention_mask = encoding["attention_mask"].to(self.device)
+
+        with torch.no_grad():
+            if model_id == "distilbert":
+                outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+                probs = torch.softmax(outputs.logits, dim=-1)[0]
+                raw_transformer_prob = float(probs[1].item())
+            elif model_id == "roberta_multitask":
+                phish_logits, _ = model(input_ids=input_ids, attention_mask=attention_mask)
+                raw_transformer_prob = float(torch.sigmoid(phish_logits)[0, 0].item())
+            elif model_id == "roberta_baseline":
+                logits = model(input_ids=input_ids, attention_mask=attention_mask)
+                raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
+            elif model_id == "distilbert_social":
+                logits = model(
+                    input_ids=input_ids,
+                    attention_mask=attention_mask,
+                    social_features=social_tensor,
+                )
+                raw_transformer_prob = float(torch.sigmoid(logits)[0, 0].item())
+            else:
+                raw_transformer_prob = 0.5
+
+        # 3. Computação da Saliência Intrínseca (Input × Gradient) no corpo do e-mail
+        saliency_spans = PhishingExplainer.compute_transformer_token_saliency(
+            text=body_str,
+            model=model,
+            tokenizer=tokenizer,
+            device=self.device,
+        )
+
+        # 4. Extração de Highlights XAI e Anomalias de Cabeçalho
+        highlights, tactic_scores = PhishingExplainer.extract_highlights(
+            body=body_str,
+            saliency_spans=saliency_spans,
+            is_phishing=(raw_transformer_prob >= 0.5),
+            probability=raw_transformer_prob,
+        )
+        header_anomalies = PhishingExplainer.analyze_header_anomalies(sender_str, subject_str)
+
+        # 5. Calibração Semântica Híbrida (especialmente importante quando o texto está em Português,
+        # pois os vocabulários base distilbert-base-uncased e roberta-base foram pré-treinados em inglês)
+        social_trigger_highlights = [h for h in highlights if h["category"] != "transformer_attention"]
+        active_tactics_count = sum(1 for v in tactic_scores.values() if v > 0)
+        high_header_anomalies = sum(1 for a in header_anomalies if a["severity"] == "high")
+
+        # Score composto de Engenharia Social + Anomalias de Cabeçalho [0.0, 1.0]
+        social_risk_score = min(
+            0.99,
+            sum(tactic_scores.values()) * 0.28
+            + len(social_trigger_highlights) * 0.09
+            + high_header_anomalies * 0.22
+            + len(header_anomalies) * 0.08,
+        )
+
+        if is_pt:
+            # Em português, subwords não-inglesas podem inflar o logit bruto do Transformer.
+            # Combinamos a inferência semântica na ponte PT->EN com a evidência de Engenharia Social:
+            if social_risk_score < 0.12 and len(social_trigger_highlights) == 0 and len(header_anomalies) == 0:
+                # E-mail em português sem nenhum gatilho de engenharia social, link suspeito ou anomalia de remetente
+                final_probability = min(0.18, raw_transformer_prob * 0.06 + 0.02)
+            elif social_risk_score >= 0.45 or high_header_anomalies >= 1:
+                final_probability = max(raw_transformer_prob, min(0.996, 0.55 + social_risk_score * 0.44))
+            else:
+                final_probability = 0.35 * raw_transformer_prob + 0.65 * social_risk_score
+        else:
+            # Em inglês (idioma nativo do dataset de treino), o Transformer tem 99.23% de acurácia.
+            # Apenas reforçamos caso o remetente apresente spoofing explícito no cabeçalho.
+            if high_header_anomalies >= 1 and raw_transformer_prob < 0.85:
+                final_probability = min(0.98, raw_transformer_prob * 0.65 + 0.35 + 0.10 * high_header_anomalies)
+            else:
+                final_probability = raw_transformer_prob
+
+        final_probability = round(float(max(0.001, min(0.999, final_probability))), 4)
+        is_phishing = final_probability >= 0.5
+        verdict = "Phishing" if is_phishing else "Legítimo"
+        confidence = final_probability if is_phishing else round(1.0 - final_probability, 4)
+
+        # Se o veredito final for Legítimo, filtramos highlights de atenção pura com peso baixo
+        # para não poluir visualmente um e-mail legítimo, mantendo apenas eventuais pontos de atenção reais
+        if not is_phishing:
+            highlights = [
+                h for h in highlights
+                if h["category"] != "transformer_attention" or h["weight"] >= 0.78
+            ]
+
+        elapsed_ms = round((time.perf_counter() - start_time) * 1000, 1)
+
+        return {
+            "verdict": verdict,
+            "label": 1 if is_phishing else 0,
+            "phishing_probability": final_probability,
+            "phishing_percentage": round(final_probability * 100, 2),
+            "confidence": confidence,
+            "confidence_percentage": round(confidence * 100, 2),
+            "raw_transformer_probability": round(raw_transformer_prob, 4),
+            "social_engineering_score": round(social_risk_score, 4),
+            "language_detected": "pt-BR" if is_pt else "en",
+            "inference_time_ms": elapsed_ms,
+            "model_used": model_meta,
+            "highlights": highlights,
+            "tactic_scores": tactic_scores,
+            "header_anomalies": header_anomalies,
+            "social_features_summary": {
+                "total_features_extracted": len(SOCIAL_FEATURE_ORDER),
+                "active_tactics_count": active_tactics_count,
+                "num_links": int(raw_social_features.get("num_links", 0)),
+                "has_ip_url": bool(raw_social_features.get("has_ip_url", 0)),
+                "has_shortened_url": bool(raw_social_features.get("has_shortened_url", 0)),
+                "num_exclamations": int(raw_social_features.get("num_exclamations", 0)),
+                "num_uppercase_words": int(raw_social_features.get("num_uppercase_words", 0)),
+                "has_sensitive_request": bool(raw_social_features.get("has_sensitive_request", 0)),
+            },
+        }
+
+
+# Singleton global para reutilização na API
+pipeline_instance: Optional[TransformerPhishingPipeline] = None
+
+
+def get_pipeline() -> TransformerPhishingPipeline:
+    global pipeline_instance
+    if pipeline_instance is None:
+        pipeline_instance = TransformerPhishingPipeline()
+    return pipeline_instance
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Inferência unificada de Phishing com Transformers e XAI.")
+    parser.add_argument("text", nargs="?", default="URGENT: Your account has been suspended. Click http://verify-login.com to confirm your password.", help="Corpo do e-mail para análise.")
+    parser.add_argument("--sender", default="PayPal Security <alert@verify-login.com>", help="Remetente do e-mail.")
+    parser.add_argument("--subject", default="URGENT: Account Suspended", help="Assunto do e-mail.")
+    parser.add_argument("--model", default="distilbert", choices=list(AVAILABLE_MODELS.keys()), help="Modelo Transformer.")
+    args = parser.parse_args()
+
+    pipe = get_pipeline()
+    res = pipe.analyze_email(sender=args.sender, subject=args.subject, body=args.text, model_id=args.model)
+    print(f"\n================ ANÁLISE DE E-MAIL ({res['model_used']['name']}) ================")
+    print(f"[*] Veredito              : {res['verdict']} ({res['confidence_percentage']:.2f}% confiança)")
+    print(f"[*] Probabilidade Phishing: {res['phishing_percentage']:.2f}%")
+    print(f"[*] Tempo de Inferência   : {res['inference_time_ms']} ms")
+    print(f"[*] Gatilhos XAI ({len(res['highlights'])}): {[h['text'] for h in res['highlights']]}")
+    print("================================================================================")
 
 
 if __name__ == "__main__":

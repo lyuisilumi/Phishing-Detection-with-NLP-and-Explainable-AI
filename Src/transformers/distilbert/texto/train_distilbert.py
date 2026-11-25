@@ -19,7 +19,7 @@ if str(CURRENT_DIR) not in sys.path:
 from tokenizer_hf import DEFAULT_DATASET_FILE, load_tokenizer, prepare_transformer_data
 
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+BASE_DIR = Path(__file__).resolve().parents[4]
 MODEL_NAME = "distilbert-base-uncased"
 MODEL_DIR = BASE_DIR / "Models" / "transformers" / "distilbert"
 METRICS_PATH = MODEL_DIR / "metrics.json"
@@ -118,7 +118,7 @@ def train_model(
     dataset_path: str | Path = DEFAULT_DATASET_FILE,
     model_name: str = MODEL_NAME,
     max_length: int = 128,
-    epochs: int = 3,
+    epochs: int = 5,
     batch_size: int = 16,
     learning_rate: float = 2e-5,
 ) -> dict[str, Any]:

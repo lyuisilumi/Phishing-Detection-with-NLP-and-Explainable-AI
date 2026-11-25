@@ -18,7 +18,7 @@ if str(CURRENT_DIR) not in sys.path:
 
 from model_bert import BertBaseline
 
-BASE_DIR = Path(__file__).resolve().parents[4]
+BASE_DIR = Path(__file__).resolve().parents[5]
 DATASET_FILE = BASE_DIR / "Data" / "Processed" / "naser_unificado.csv"
 MODELS_DIR = BASE_DIR / "Models" / "transformers"
 MODEL_PATH = MODELS_DIR / "bert_baseline_model.pt"

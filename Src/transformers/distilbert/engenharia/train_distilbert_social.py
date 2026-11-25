@@ -175,7 +175,7 @@ def train_model(
     dataset_path: str | Path = DATASET_FILE,
     model_name: str = MODEL_NAME,
     max_length: int = 128,
-    epochs: int = 3,
+    epochs: int = 5,
     batch_size: int = 16,
     learning_rate: float = 2e-5,
 ) -> dict[str, Any]:

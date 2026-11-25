@@ -14,7 +14,7 @@ from transformers import get_linear_schedule_with_warmup
 
 # Adiciona o diretorio base ao path para importar o tokenizer e o modelo
 CURRENT_DIR = Path(__file__).resolve().parent
-BASE_DIR = CURRENT_DIR.parents[3]
+BASE_DIR = CURRENT_DIR.parents[4]
 if str(BASE_DIR) not in sys.path:
     sys.path.append(str(BASE_DIR))
 
@@ -128,7 +128,7 @@ def train_model(
     dataset_path: str | Path = DEFAULT_DATASET_FILE,
     model_name: str = MODEL_NAME,
     max_length: int = 128,
-    epochs: int = 1, # Ajustado para 1 epoca conforme o walkthrough
+    epochs: int = 5,
     batch_size: int = 16,
     learning_rate: float = 2e-5,
 ) -> dict[str, Any]:

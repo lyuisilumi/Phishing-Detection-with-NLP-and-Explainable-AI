@@ -171,7 +171,7 @@ def train_bilstm_social(
     evaluate_model(y_test, y_prob)
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    model.save(MODEL_PATH)
+    model.save(MODEL_PATH, save_format="tf")
     print(f"\n[OK] Modelo Híbrido BiLSTM (Multi-Input) salvo em: {MODEL_PATH}")
     return model
 
