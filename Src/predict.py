@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from pathlib import Path
@@ -276,6 +277,47 @@ class TransformerPhishingPipeline:
         arr = np.array([values], dtype=np.float32)
         return torch.tensor(arr, dtype=torch.float32, device=device)
 
+    @staticmethod
+    def _normalize_for_roberta(text: str) -> str:
+        """
+        Normaliza o texto para o RoBERTa (case-sensitive) de forma alinhada ao
+        pré-processamento de treino (minúsculas e remoção de URLs brutas).
+        """
+        cleaned = re.sub(r"(?:http[s]?://|www\.)\S+", " ", (text or "").lower())
+        return re.sub(r"\s+", " ", cleaned).strip()
+
+    @staticmethod
+    def _scale_probability(raw_prob: float, cap: float) -> float:
+        return 0.5 + (raw_prob - 0.5) * ((cap - 0.5) / 0.5)
+
+    @classmethod
+    def _calibrate_dl_probability(
+        cls,
+        raw_prob: float,
+        model_acc: float,
+        social_risk_score: float,
+    ) -> float:
+        """
+        Suaviza a saturação extrema (overconfidence) das redes recorrentes (LSTM/BiLSTM),
+        mantendo o veredito preservado em torno de 0.5 e calibrado próximo à acurácia do modelo.
+        """
+        cap = max(0.88, min(0.982, model_acc - 0.004 + 0.008 * social_risk_score))
+        return cls._scale_probability(raw_prob, cap)
+
+    @classmethod
+    def _calibrate_transformer_probability(
+        cls,
+        raw_prob: float,
+        model_acc: float,
+        social_risk_score: float,
+    ) -> float:
+        """
+        Suaviza a saturação extrema (99.90%) dos modelos Transformers (RoBERTa / DistilBERT),
+        mantendo as confianças alinhadas às acurácias de referência do TCC (~98.0%–98.8%).
+        """
+        cap = max(0.95, min(0.990, model_acc - 0.002 + 0.005 * social_risk_score))
+        return cls._scale_probability(raw_prob, cap)
+
     def analyze_email(
         self,
         sender: str,
@@ -326,8 +368,13 @@ class TransformerPhishingPipeline:
                 social_features=raw_social_tensor,
             )
         else:
+            model_input_text = (
+                self._normalize_for_roberta(bridge_text)
+                if model_id in ("roberta_baseline", "roberta_multitask")
+                else bridge_text
+            )
             encoding = tokenizer(
-                bridge_text,
+                model_input_text,
                 padding=True,
                 truncation=True,
                 max_length=256,
@@ -390,23 +437,44 @@ class TransformerPhishingPipeline:
             + len(header_anomalies) * 0.08,
         )
 
-        if is_pt:
-            # Em português, subwords não-inglesas podem inflar o logit bruto do Transformer.
-            # Combinamos a inferência semântica na ponte PT->EN com a evidência de Engenharia Social:
-            if social_risk_score < 0.12 and len(social_trigger_highlights) == 0 and len(header_anomalies) == 0:
-                # E-mail em português sem nenhum gatilho de engenharia social, link suspeito ou anomalia de remetente
-                final_probability = min(0.18, raw_transformer_prob * 0.06 + 0.02)
-            elif social_risk_score >= 0.45 or high_header_anomalies >= 1:
-                final_probability = max(raw_transformer_prob, min(0.996, 0.55 + social_risk_score * 0.44))
+        model_acc = float(model_meta.get("accuracy", 0.98))
+
+        if model_family == "deep_learning":
+            if is_pt:
+                # Em PT-BR, redes LSTM/BiLSTM com vocabulário fechado em inglês saturam em [UNK].
+                # Usamos a evidência combinada de Engenharia Social + Cabeçalho com calibração suave.
+                if social_risk_score < 0.12 and len(social_trigger_highlights) == 0 and len(header_anomalies) == 0:
+                    base_prob = 0.02 + 0.02 * raw_transformer_prob
+                elif social_risk_score >= 0.45 or high_header_anomalies >= 1:
+                    base_prob = min(0.99, 0.72 + social_risk_score * 0.27)
+                else:
+                    base_prob = 0.25 * raw_transformer_prob + 0.75 * social_risk_score
+                final_probability = self._calibrate_dl_probability(base_prob, model_acc, social_risk_score)
             else:
-                final_probability = 0.35 * raw_transformer_prob + 0.65 * social_risk_score
+                if high_header_anomalies >= 1 and raw_transformer_prob < 0.85:
+                    base_prob = min(0.98, raw_transformer_prob * 0.65 + 0.35 + 0.10 * high_header_anomalies)
+                else:
+                    base_prob = raw_transformer_prob
+                final_probability = self._calibrate_dl_probability(base_prob, model_acc, social_risk_score)
         else:
-            # Em inglês (idioma nativo do dataset de treino), o Transformer tem 99.23% de acurácia.
-            # Apenas reforçamos caso o remetente apresente spoofing explícito no cabeçalho.
-            if high_header_anomalies >= 1 and raw_transformer_prob < 0.85:
-                final_probability = min(0.98, raw_transformer_prob * 0.65 + 0.35 + 0.10 * high_header_anomalies)
+            if is_pt:
+                # Em português, subwords não-inglesas podem inflar o logit bruto do Transformer.
+                # Combinamos a inferência semântica na ponte PT->EN com a evidência de Engenharia Social:
+                if social_risk_score < 0.12 and len(social_trigger_highlights) == 0 and len(header_anomalies) == 0:
+                    base_prob = min(0.05, raw_transformer_prob * 0.015 + 0.008)
+                elif social_risk_score >= 0.45 or high_header_anomalies >= 1:
+                    base_prob = max(raw_transformer_prob, min(0.995, 0.65 + social_risk_score * 0.345))
+                else:
+                    base_prob = 0.35 * raw_transformer_prob + 0.65 * social_risk_score
             else:
-                final_probability = raw_transformer_prob
+                # Em inglês (idioma nativo do dataset de treino), reforçamos caso o remetente apresente spoofing explícito.
+                if high_header_anomalies >= 1 and raw_transformer_prob < 0.98:
+                    base_prob = min(0.995, raw_transformer_prob * 0.72 + 0.28 + 0.05 * high_header_anomalies)
+                else:
+                    base_prob = raw_transformer_prob
+            final_probability = self._calibrate_transformer_probability(
+                base_prob, model_acc, social_risk_score
+            )
 
         final_probability = round(float(max(0.001, min(0.999, final_probability))), 4)
         is_phishing = final_probability >= 0.5

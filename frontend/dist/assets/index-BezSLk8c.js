@@ -193,7 +193,7 @@ http://itau-seguranca-verifica.xyz/login/autenticacao
 Atenção: Este é o último aviso. Caso não realize a validação imediatamente, sua conta será cancelada definitivamente.
 
 Atenciosamente,
-Equipe de Segurança e Prevenção a Fraudes`},{id:"phish_en_paypal",tag:"Phishing (EN)",type:"phishing",title:"PayPal Account Suspension (Dataset)",senderName:"PayPal Security Team",senderEmail:"security@paypal-account-update.info",subject:"URGENT ACTION REQUIRED: Your PayPal account has been suspended!",body:`Dear Customer,
+Equipe de Segurança e Prevenção a Fraudes`},{id:"phish_en_paypal",tag:"Phishing (EN)",type:"phishing",title:"PayPal Account Suspension ",senderName:"PayPal Security Team",senderEmail:"security@paypal-account-update.info",subject:"URGENT ACTION REQUIRED: Your PayPal account has been suspended!",body:`Dear Customer,
 
 We noticed unusual activity and unauthorized login attempts on your PayPal account. For your protection, your account access has been restricted immediately.
 
@@ -214,7 +214,7 @@ Qualquer dúvida sobre o documento, me avisem.
 
 Atenciosamente,
 Prof. Dr. Marcos Vinícius
-Departamento de Ciência da Computação`},{id:"legit_en_corporate",tag:"Legítimo (EN)",type:"legitimate",title:"Quarterly Engineering Sync (Dataset)",senderName:"Sarah Jenkins",senderEmail:"sarah.jenkins@techcorp.com",subject:"Q3 Engineering Roadmap & Sprint Retrospective Notes",body:`Hi Team,
+Departamento de Ciência da Computação`},{id:"legit_en_corporate",tag:"Legítimo (EN)",type:"legitimate",title:"Quarterly Engineering Sync",senderName:"Sarah Jenkins",senderEmail:"sarah.jenkins@techcorp.com",subject:"Q3 Engineering Roadmap & Sprint Retrospective Notes",body:`Hi Team,
 
 Thanks everyone for joining yesterday's sprint retrospective. I have attached the summary document and the updated Q3 engineering schedule for next week's product review.
 
