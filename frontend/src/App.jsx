@@ -1,16 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Shield,
-  GraduationCap,
-  Server,
-  AlertCircle,
-  CheckCircle2,
-  Sparkles,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Shield, AlertCircle } from 'lucide-react';
 import EmailSimulator from './components/EmailSimulator';
 import ResultDashboard from './components/ResultDashboard';
 import { analyzeEmail, fetchAvailableModels, checkBackendHealth } from './services/api';
-import { SAMPLE_EMAILS, DEFAULT_MODELS } from './data/sampleEmails';
+import { DEFAULT_MODELS } from './data/sampleEmails';
 
 const applyFrontendModelMetrics = (model) => {
   if (!model) return model;
@@ -28,81 +21,53 @@ const applyFrontendModelMetrics = (model) => {
 };
 
 export default function App() {
-  const initialSample = SAMPLE_EMAILS[0];
-
-  const [senderName, setSenderName] = useState(initialSample.senderName);
-  const [senderEmail, setSenderEmail] = useState(initialSample.senderEmail);
-  const [subject, setSubject] = useState(initialSample.subject);
-  const [body, setBody] = useState(initialSample.body);
   const [selectedModel, setSelectedModel] = useState('distilbert');
-  const [activeSampleId, setActiveSampleId] = useState(initialSample.id);
-
   const [models, setModels] = useState(DEFAULT_MODELS);
   const [backendOnline, setBackendOnline] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [analyzedBody, setAnalyzedBody] = useState('');
+  const [analysisVersion, setAnalysisVersion] = useState(0);
+
+  const lastRequestRef = useRef(null);
 
   useEffect(() => {
-    checkBackendHealth()
-      .then(() => setBackendOnline(true))
-      .catch(() => setBackendOnline(false));
+    let cancelled = false;
 
-    fetchAvailableModels()
-      .then((data) => {
-        if (data?.models?.length) {
-          setModels(data.models.map(applyFrontendModelMetrics));
+    Promise.allSettled([checkBackendHealth(), fetchAvailableModels()]).then(
+      ([healthRes, modelsRes]) => {
+        if (cancelled) return;
+
+        setBackendOnline(healthRes.status === 'fulfilled');
+
+        if (modelsRes.status === 'fulfilled' && modelsRes.value?.models?.length) {
+          setModels(modelsRes.value.models.map(applyFrontendModelMetrics));
         }
-      })
-      .catch(() => {
-        // mantém DEFAULT_MODELS caso back-end ainda esteja iniciando
-      });
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleSelectSample = (sample) => {
-    setActiveSampleId(sample.id);
-    setSenderName(sample.senderName);
-    setSenderEmail(sample.senderEmail);
-    setSubject(sample.subject);
-    setBody(sample.body);
-    setError(null);
-  };
+  const runAnalysis = useCallback(async (payload) => {
+    if (!payload?.body?.trim()) return;
 
-  const handleClear = () => {
-    setActiveSampleId(null);
-    setSenderName('');
-    setSenderEmail('');
-    setSubject('');
-    setBody('');
-    setResult(null);
-    setAnalyzedBody('');
-    setError(null);
-  };
-
-  const handleAnalyze = async () => {
-    if (!body.trim()) return;
+    lastRequestRef.current = payload;
     setIsLoading(true);
     setError(null);
 
-    const formattedSender =
-      senderName.trim() && senderEmail.trim()
-        ? `${senderName.trim()} <${senderEmail.trim()}>`
-        : senderName.trim() || senderEmail.trim() || '';
-
     try {
-      const data = await analyzeEmail({
-        sender: formattedSender,
-        subject: subject.trim(),
-        body,
-        model: selectedModel,
-      });
+      const data = await analyzeEmail(payload);
       setResult(
         data?.model_used
           ? { ...data, model_used: applyFrontendModelMetrics(data.model_used) }
           : data
       );
-      setAnalyzedBody(body);
+      setAnalyzedBody(payload.body);
+      setAnalysisVersion((v) => v + 1);
       setBackendOnline(true);
     } catch (err) {
       setError(
@@ -113,113 +78,153 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  const handleAnalyze = useCallback(
+    ({ senderName, senderEmail, subject, body }) => {
+      const trimmedName = senderName.trim();
+      const trimmedEmail = senderEmail.trim();
+      const formattedSender =
+        trimmedName && trimmedEmail
+          ? `${trimmedName} <${trimmedEmail}>`
+          : trimmedName || trimmedEmail || '';
+
+      return runAnalysis({
+        sender: formattedSender,
+        subject: subject.trim(),
+        body,
+        model: selectedModel,
+      });
+    },
+    [runAnalysis, selectedModel]
+  );
+
+  const handleRetry = useCallback(() => {
+    if (lastRequestRef.current) {
+      runAnalysis(lastRequestRef.current);
+    }
+  }, [runAnalysis]);
+
+  const handleClearResult = useCallback(() => {
+    setResult(null);
+    setAnalyzedBody('');
+    setError(null);
+  }, []);
+
+  const handleSelectModel = useCallback((modelId) => {
+    setSelectedModel(modelId);
+  }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
-      {/* Header Institucional do TCC */}
-      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <Shield className="w-5 h-5 text-white" />
+    <div className="min-h-screen flex flex-col bg-[#0b0f17] text-slate-100">
+      {/* Header fixo limpo */}
+      <header className="sticky top-0 z-30 h-14 bg-[#0b0f17] border-b border-[#242c3d]">
+        <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-7 h-7 rounded-md bg-[#131823] border border-[#242c3d] flex items-center justify-center shrink-0">
+              <Shield className="w-4 h-4 text-blue-400" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  PhishGuard <span className="text-indigo-400">XAI</span>
-                </h1>
-                <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">
-                  <GraduationCap className="w-3.5 h-3.5 text-indigo-400" />
-                  TCC Ciência da Computação
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Detecção de Phishing e Engenharia Social com Modelos Transformers (DistilBERT &amp; RoBERTa), Deep Learning (BiLSTM &amp; LSTM) e Explainable AI
-              </p>
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              <h1 className="text-sm font-semibold tracking-tight text-slate-100 shrink-0">
+                PhishGuard XAI
+              </h1>
+              <span className="hidden md:block text-xs text-slate-400 truncate">
+                Detecção de Phishing com Transformers, Deep Learning e Explainable AI
+              </span>
             </div>
           </div>
 
-          {/* Status de Conexão com Back-end FastAPI */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden lg:inline-flex items-center px-2 py-1 rounded-md text-[11px] font-medium bg-[#131823] text-slate-400 border border-[#242c3d]">
+              TCC Ciência da Computação
+            </span>
+
             <div
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${
-                backendOnline === true
-                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                  : backendOnline === false
-                  ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
-              }`}
+              title="http://127.0.0.1:8000"
+              className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-medium bg-[#131823] border border-[#242c3d] text-slate-300"
             >
-              <Server className="w-3.5 h-3.5" />
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  backendOnline === true
+                    ? 'bg-emerald-500'
+                    : backendOnline === false
+                    ? 'bg-rose-500'
+                    : 'bg-slate-500'
+                }`}
+              />
               <span>
                 API FastAPI:{' '}
-                {backendOnline === true
-                  ? 'Online (127.0.0.1:8000)'
-                  : backendOnline === false
-                  ? 'Offline'
-                  : 'Verificando...'}
+                <span
+                  className={
+                    backendOnline === true
+                      ? 'text-emerald-400'
+                      : backendOnline === false
+                      ? 'text-rose-400'
+                      : 'text-slate-400'
+                  }
+                >
+                  {backendOnline === true
+                    ? 'Online'
+                    : backendOnline === false
+                    ? 'Offline'
+                    : 'Verificando...'}
+                </span>
               </span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Conteúdo Principal: Grid Duplo (Simulador de E-mail à Esquerda | Dashboard XAI à Direita) */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+      {/* Conteúdo Principal: 2 Colunas Equilibradas */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
         {error && (
-          <div className="mb-5 p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center justify-between gap-3">
+          <div className="mb-4 px-4 py-3 rounded-lg bg-rose-950/40 border border-rose-500/40 text-rose-200 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm">
-              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               <span>
-                <strong>Erro na comunicação com o Back-end:</strong> {error}
+                <strong className="font-medium">Erro na comunicação com o Back-end:</strong>{' '}
+                {error}
               </span>
             </div>
             <button
               type="button"
-              onClick={handleAnalyze}
-              className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-xs font-semibold border border-rose-500/40 shrink-0"
+              onClick={handleRetry}
+              disabled={isLoading}
+              className="px-3 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 text-xs font-medium border border-rose-500/40 transition-colors shrink-0 disabled:opacity-50"
             >
               Tentar Novamente
             </button>
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Coluna 1: Simulador de Cliente de E-mail (Passo 2) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-6">
             <EmailSimulator
-              senderName={senderName}
-              setSenderName={setSenderName}
-              senderEmail={senderEmail}
-              setSenderEmail={setSenderEmail}
-              subject={subject}
-              setSubject={setSubject}
-              body={body}
-              setBody={setBody}
               selectedModel={selectedModel}
-              setSelectedModel={setSelectedModel}
+              onSelectModel={handleSelectModel}
               models={models}
               isLoading={isLoading}
               onAnalyze={handleAnalyze}
-              onClear={handleClear}
-              onSelectSample={handleSelectSample}
-              activeSampleId={activeSampleId}
+              onClearResult={handleClearResult}
             />
           </div>
 
-          {/* Coluna 2: Dashboard de Resultados e XAI (Passo 3) */}
           <div className="lg:col-span-6">
-            <ResultDashboard result={result} analyzedBody={analyzedBody} />
+            <ResultDashboard
+              result={result}
+              analyzedBody={analyzedBody}
+              models={models}
+              selectedModel={selectedModel}
+              onSelectModel={handleSelectModel}
+              analysisVersion={analysisVersion}
+            />
           </div>
         </div>
       </main>
 
-      {/* Rodapé Acadêmico */}
-      <footer className="border-t border-slate-900 bg-slate-950 py-4 px-6 text-center text-xs text-slate-500">
+      <footer className="border-t border-[#242c3d] bg-[#0b0f17] py-3.5 px-6 text-center text-xs text-slate-500">
         Ambiente de Demonstração Prática — Detecção de Phishing com Transformers (DistilBERT / RoBERTa), Deep Learning (BiLSTM / LSTM), Engenharia Social e Explainable AI (XAI)
       </footer>
     </div>
   );
 }
-

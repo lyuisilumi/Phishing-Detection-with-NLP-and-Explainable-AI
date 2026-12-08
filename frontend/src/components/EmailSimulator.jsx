@@ -1,341 +1,355 @@
-import React from 'react';
+import React, { memo, useState, useMemo, useCallback } from 'react';
 import {
   Mail,
   User,
   AtSign,
   FileText,
-  Sparkles,
   Loader2,
   RotateCcw,
   Reply,
   Forward,
-  Trash2,
-  ShieldAlert,
-  Cpu,
-  Clock,
-  Paperclip,
+  Code2,
+  Play,
 } from 'lucide-react';
 import { SAMPLE_EMAILS } from '../data/sampleEmails';
 
-export default function EmailSimulator({
-  senderName,
-  setSenderName,
-  senderEmail,
-  setSenderEmail,
-  subject,
-  setSubject,
-  body,
-  setBody,
+const getLanguageBadge = (tag = '') => {
+  const match = tag.match(/\(([^)]+)\)/);
+  return match ? match[1] : tag;
+};
+
+function EmailSimulator({
   selectedModel,
-  setSelectedModel,
+  onSelectModel,
   models,
   isLoading,
   onAnalyze,
-  onClear,
-  onSelectSample,
-  activeSampleId,
+  onClearResult,
 }) {
+  const initialSample = SAMPLE_EMAILS[0];
+
+  const [senderName, setSenderName] = useState(initialSample.senderName);
+  const [senderEmail, setSenderEmail] = useState(initialSample.senderEmail);
+  const [subject, setSubject] = useState(initialSample.subject);
+  const [body, setBody] = useState(initialSample.body);
+  const [activeSampleId, setActiveSampleId] = useState(initialSample.id);
+  const [showSmtpHeaders, setShowSmtpHeaders] = useState(false);
+
+  const wordCount = useMemo(
+    () => (body.trim() ? body.trim().split(/\s+/).length : 0),
+    [body]
+  );
+
+  const { transformerModels, dlModels } = useMemo(() => {
+    const transformers = [];
+    const dl = [];
+    for (const m of models) {
+      if (m.family === 'deep_learning') {
+        dl.push(m);
+      } else {
+        transformers.push(m);
+      }
+    }
+    return { transformerModels: transformers, dlModels: dl };
+  }, [models]);
+
+  const handleSelectSample = useCallback((sample) => {
+    setActiveSampleId(sample.id);
+    setSenderName(sample.senderName);
+    setSenderEmail(sample.senderEmail);
+    setSubject(sample.subject);
+    setBody(sample.body);
+  }, []);
+
+  const handleClear = useCallback(() => {
+    setActiveSampleId(null);
+    setSenderName('');
+    setSenderEmail('');
+    setSubject('');
+    setBody('');
+    onClearResult();
+  }, [onClearResult]);
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    onAnalyze();
-  };
-
-  // Gera iniciais do remetente para o avatar do cliente de e-mail
-  const getInitials = (name) => {
-    if (!name || !name.trim()) return 'RM';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  };
-
-  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
-  const transformerModels = models.filter((m) => m.family !== 'deep_learning');
-  const dlModels = models.filter((m) => m.family === 'deep_learning');
-
-  const renderModelCard = (m, isDeepLearning = false) => {
-    const active = selectedModel === m.id;
-    return (
-      <button
-        key={m.id}
-        type="button"
-        onClick={() => setSelectedModel(m.id)}
-        className={`text-left p-2.5 rounded-lg border transition-all ${
-          active
-            ? isDeepLearning
-              ? 'bg-cyan-600/15 border-cyan-500/60 text-white shadow-sm'
-              : 'bg-indigo-600/15 border-indigo-500/60 text-white shadow-sm'
-            : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-xs font-semibold truncate">{m.name}</span>
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              active
-                ? isDeepLearning
-                  ? 'bg-cyan-400'
-                  : 'bg-indigo-400'
-                : 'bg-slate-700'
-            }`}
-          />
-        </div>
-        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
-          <span>Acc: <strong className="text-slate-200">{(m.accuracy * 100).toFixed(2)}%</strong></span>
-          <span>•</span>
-          {isDeepLearning ? (
-            <span>Rec: <strong className="text-slate-200">{(m.recall * 100).toFixed(2)}%</strong></span>
-          ) : (
-            <span>Prec: <strong className="text-slate-200">{(m.precision * 100).toFixed(2)}%</strong></span>
-          )}
-          <span>•</span>
-          <span>F1: <strong className="text-slate-200">{(m.f1_score * 100).toFixed(2)}%</strong></span>
-        </div>
-      </button>
-    );
+    if (!body.trim() || isLoading) return;
+    onAnalyze({ senderName, senderEmail, subject, body });
   };
 
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 shadow-2xl overflow-hidden backdrop-blur-sm">
-      {/* Barra de Título da Janela (Estilo Cliente de E-mail Desktop) */}
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-950/90 border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-full bg-rose-500/80 inline-block" />
-            <span className="w-3 h-3 rounded-full bg-amber-500/80 inline-block" />
-            <span className="w-3 h-3 rounded-full bg-emerald-500/80 inline-block" />
-          </div>
-          <div className="h-4 w-[1px] bg-slate-800 mx-1" />
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Mail className="w-4 h-4 text-indigo-400" />
-            <span>Simulador de Cliente de E-mail — Caixa de Entrada</span>
-          </div>
+    <div className="flex flex-col rounded-lg border border-[#242c3d] bg-[#131823]">
+      {/* Cabeçalho do Simulador com Seletor Compacto de Arquitetura */}
+      <div className="px-4 py-3 border-b border-[#242c3d] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <Mail className="w-4 h-4 text-slate-400" />
+          <span>Simulador de Cliente de E-mail</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-            Módulo de Inspeção Ativo
-          </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <label
+            htmlFor="model-select"
+            className="text-[11px] font-medium uppercase tracking-wider text-slate-400 shrink-0"
+          >
+            Modelo
+          </label>
+          <select
+            id="model-select"
+            value={selectedModel}
+            onChange={(e) => onSelectModel(e.target.value)}
+            disabled={isLoading}
+            className="max-w-[270px] sm:max-w-[310px] text-xs font-medium rounded-md bg-[#0f141e] border border-[#242c3d] hover:border-[#334057] text-slate-100 px-2.5 py-1.5 focus:outline-none focus:border-blue-500 transition-colors disabled:opacity-60"
+          >
+            <optgroup label="Transformers (DistilBERT & RoBERTa)">
+              {transformerModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({(m.accuracy * 100).toFixed(2)}%)
+                </option>
+              ))}
+            </optgroup>
+            {dlModels.length > 0 && (
+              <optgroup label="Deep Learning (BiLSTM & LSTM)">
+                {dlModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({(m.accuracy * 100).toFixed(2)}%)
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
         </div>
       </div>
 
-      {/* Barra de Cenários Rápidos para Demonstração na Banca */}
-      <div className="px-4 py-2.5 bg-slate-900/70 border-b border-slate-800/80 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-          Exemplos p/ Teste:
-        </span>
-        {SAMPLE_EMAILS.map((sample) => {
-          const isPhish = sample.type === 'phishing';
-          const isActive = activeSampleId === sample.id;
-          return (
-            <button
-              key={sample.id}
-              type="button"
-              onClick={() => onSelectSample(sample)}
-              className={`text-xs px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1.5 ${
-                isActive
-                  ? isPhish
-                    ? 'bg-rose-500/20 border-rose-500/50 text-rose-200 font-medium shadow-sm'
-                    : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 font-medium shadow-sm'
-                  : 'bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800 hover:border-slate-600'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isPhish ? 'bg-rose-400' : 'bg-emerald-400'
+      {/* Seção Compacta: Exemplos Rápidos para Teste (Opção A: 5 cenários em grid de 2 colunas) */}
+      <div className="px-4 py-3 border-b border-[#242c3d] bg-[#0f141e]/60">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            Exemplos Rápidos para Teste
+          </span>
+
+          <button
+            type="button"
+            onClick={handleClear}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-slate-400 hover:text-slate-100 hover:bg-[#1a2232] transition-colors disabled:opacity-50"
+            title="Limpar todos os campos do e-mail"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Limpar E-mail</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-2">
+          {SAMPLE_EMAILS.map((sample, idx) => {
+            const isPhish = sample.type === 'phishing';
+            const isActive = activeSampleId === sample.id;
+            const spanLast = idx === 4 && SAMPLE_EMAILS.length === 5;
+
+            return (
+              <button
+                key={sample.id}
+                type="button"
+                onClick={() => handleSelectSample(sample)}
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-left text-xs transition-colors ${
+                  spanLast ? 'sm:col-span-2' : ''
+                } ${
+                  isActive
+                    ? isPhish
+                      ? 'bg-rose-950/30 border-rose-500/40 text-slate-100'
+                      : 'bg-emerald-950/30 border-emerald-500/40 text-slate-100'
+                    : 'bg-[#131823] border-[#242c3d] text-slate-300 hover:bg-[#1a2232] hover:border-[#334057]'
                 }`}
-              />
-              <span>{sample.title}</span>
-              <span className="text-[10px] opacity-70">({sample.tag.split(' ')[1].replace(/[()]/g, '')})</span>
-            </button>
-          );
-        })}
-      </div>
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      isPhish ? 'bg-rose-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span className="truncate font-medium">{sample.title}</span>
+                </span>
 
-      {/* Toolbar de Ações Simulada de Cliente de E-mail */}
-      <div className="px-4 py-2 bg-slate-900/40 border-b border-slate-800/70 flex items-center justify-between text-xs text-slate-400">
-        <div className="flex items-center gap-1 sm:gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-slate-500 cursor-default select-none">
-            <Reply className="w-3.5 h-3.5" /> Responder
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-slate-500 cursor-default select-none">
-            <Forward className="w-3.5 h-3.5" /> Encaminhar
-          </span>
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded text-slate-500 cursor-default select-none">
-            <ShieldAlert className="w-3.5 h-3.5" /> Cabeçalhos SMTP
-          </span>
+                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                  {getLanguageBadge(sample.tag)}
+                </span>
+              </button>
+            );
+          })}
         </div>
-
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={isLoading}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
-          title="Limpar todos os campos do e-mail"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Limpar E-mail
-        </button>
       </div>
 
-      {/* Formulário Principal do Simulador de E-mail */}
-      <form onSubmit={handleSubmit} className="p-5 space-y-4 flex-1 flex flex-col">
-        {/* Seção do Cabeçalho do E-mail Recebido */}
-        <div className="rounded-xl bg-slate-950/60 border border-slate-800/90 p-4 space-y-3.5">
-          {/* Linha do Remetente com Avatar */}
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-sm font-bold text-white shadow-md shrink-0 mt-1">
-              {getInitials(senderName)}
+      {/* Formulário do Cliente de E-mail */}
+      <form onSubmit={handleSubmit} className="flex flex-col">
+        <div className="p-4 space-y-3.5">
+          {/* Remetente (Nome + E-mail lado a lado) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="sender-name"
+                className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Nome do Remetente
+              </label>
+              <div className="relative">
+                <User className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="sender-name"
+                  type="text"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
+                  placeholder="Ex: Central de Segurança Itaú"
+                  className="w-full pl-8 pr-3 py-2 text-sm rounded-md bg-[#0f141e] border border-[#242c3d] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+              </div>
             </div>
 
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Nome do Remetente */}
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Nome do Remetente (Display Name)
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
-                    placeholder="Ex: Central de Segurança Itaú"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all"
-                  />
-                </div>
-              </div>
-
-              {/* Endereço de E-mail do Remetente */}
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Endereço de E-mail (From)
-                </label>
-                <div className="relative">
-                  <AtSign className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={senderEmail}
-                    onChange={(e) => setSenderEmail(e.target.value)}
-                    placeholder="Ex: alerta@itau-verifica.xyz"
-                    className="w-full pl-9 pr-3 py-2 text-sm font-mono rounded-lg bg-slate-900 border border-slate-700/80 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all"
-                  />
-                </div>
+            <div>
+              <label
+                htmlFor="sender-email"
+                className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1"
+              >
+                Endereço de E-mail (From)
+              </label>
+              <div className="relative">
+                <AtSign className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="sender-email"
+                  type="text"
+                  value={senderEmail}
+                  onChange={(e) => setSenderEmail(e.target.value)}
+                  placeholder="Ex: alerta@itau-verifica.xyz"
+                  className="w-full pl-8 pr-3 py-2 text-sm font-mono rounded-md bg-[#0f141e] border border-[#242c3d] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
               </div>
             </div>
           </div>
 
-          {/* Linha de Metadados de Destinatário / Formato do Remetente */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/60 text-xs text-slate-400">
-            <div className="flex items-center gap-2 truncate">
-              <span className="text-slate-500 font-medium">De:</span>
+          {/* Linha de Preview de Cabeçalho */}
+          <div className="px-3 py-1.5 rounded-md bg-[#0f141e] border border-[#242c3d] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              <span className="text-slate-500">De:</span>
               <span className="text-slate-200 font-medium truncate">
                 {senderName || 'Remetente Desconhecido'}
               </span>
-              <span className="font-mono text-indigo-300/90 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20 truncate">
+              <span className="font-mono text-slate-300 truncate">
                 &lt;{senderEmail || 'sem-remetente@dominio.com'}&gt;
               </span>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-slate-500">
-              <span>Para: <strong className="text-slate-400 font-normal">voce@organizacao.com.br</strong></span>
-              <span className="hidden md:inline-flex items-center gap-1">
-                <Clock className="w-3 h-3" /> Recebido agora
-              </span>
-            </div>
+            <span className="text-[11px] text-slate-500 shrink-0">
+              Para: <span className="font-mono text-slate-400">voce@organizacao.com.br</span>
+            </span>
           </div>
 
-          {/* Campo de Assunto (Subject) */}
-          <div className="pt-2 border-t border-slate-800/60">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-              Assunto do E-mail (Subject)
+          {/* Assunto */}
+          <div>
+            <label
+              htmlFor="email-subject"
+              className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1"
+            >
+              Assunto
             </label>
             <div className="relative">
-              <FileText className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <FileText className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="email-subject"
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Ex: URGENTE: Sua conta foi bloqueada preventivamente!"
-                className="w-full pl-9 pr-3 py-2.5 text-sm font-medium rounded-lg bg-slate-900 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all"
+                className="w-full pl-8 pr-3 py-2 text-sm font-medium rounded-md bg-[#0f141e] border border-[#242c3d] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
               />
             </div>
           </div>
-        </div>
 
-        {/* Seletor de Arquitetura de IA (Transformers & Deep Learning) */}
-        <div className="rounded-xl bg-slate-950/40 border border-slate-800/80 p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-              <Cpu className="w-3.5 h-3.5 text-indigo-400" />
-              Arquitetura de IA (Transformers &amp; Deep Learning)
-            </label>
-            <span className="text-[11px] text-slate-400">
-              {models.find((m) => m.id === selectedModel)?.badge}
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-300/90">
-              Transformers (DistilBERT &amp; RoBERTa)
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {transformerModels.map((m) => renderModelCard(m, false))}
-            </div>
-          </div>
-
-          {dlModels.length > 0 && (
-            <div className="space-y-1.5 pt-1 border-t border-slate-800/70">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-cyan-300/90">
-                Deep Learning — Redes Recorrentes (BiLSTM &amp; LSTM)
+          {/* Corpo da Mensagem */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="email-body"
+                className="text-[11px] font-medium uppercase tracking-wider text-slate-400"
+              >
+                Corpo da Mensagem (Body)
+              </label>
+              <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                {wordCount} palavras · {body.length} caracteres
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {dlModels.map((m) => renderModelCard(m, true))}
+            </div>
+
+            <textarea
+              id="email-body"
+              rows={11}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Insira ou cole aqui o conteúdo completo do e-mail recebido para análise..."
+              required
+              className="w-full min-h-[240px] p-3.5 text-sm leading-relaxed rounded-md bg-[#0f141e] border border-[#242c3d] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors resize-y font-sans"
+            />
+          </div>
+
+          {/* Bloco técnico opcional de Cabeçalhos SMTP simulados */}
+          {showSmtpHeaders && (
+            <div className="p-3 rounded-md bg-[#0f141e] border border-[#242c3d] font-mono text-[11px] text-slate-400 space-y-1 overflow-x-auto">
+              <div>
+                <span className="text-slate-500">From:</span>{' '}
+                <span className="text-slate-200">
+                  {senderName || 'Unknown'} &lt;{senderEmail || 'unknown@domain'}&gt;
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">To:</span>{' '}
+                <span className="text-slate-200">voce@organizacao.com.br</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Subject:</span>{' '}
+                <span className="text-slate-200">{subject || '(sem assunto)'}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">X-PhishGuard-Model:</span>{' '}
+                <span className="text-blue-400">{selectedModel}</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Corpo do E-mail (Body Textarea) */}
-        <div className="flex-1 flex flex-col">
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-              <Paperclip className="w-3.5 h-3.5 text-slate-400" />
-              Corpo da Mensagem (Body — Entrada Principal de Inferência e XAI)
-            </label>
-            <span className="text-[11px] text-slate-400 font-mono">
-              {wordCount} palavras • {body.length} caracteres
+        {/* Rodapé do Card: Ações Secundárias + Botão Principal */}
+        <div className="px-4 py-3 border-t border-[#242c3d] bg-[#0f141e]/60 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowSmtpHeaders((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                showSmtpHeaders
+                  ? 'bg-[#1a2232] text-slate-100 border border-[#334057]'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-[#1a2232] border border-transparent'
+              }`}
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>Cabeçalhos SMTP</span>
+            </button>
+
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-slate-500 select-none">
+              <Reply className="w-3.5 h-3.5" />
+              <span>Responder</span>
+            </span>
+
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-slate-500 select-none">
+              <Forward className="w-3.5 h-3.5" />
+              <span>Encaminhar</span>
             </span>
           </div>
-
-          <textarea
-            rows={10}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Insira ou cole aqui o conteúdo completo do e-mail recebido para análise..."
-            required
-            className="w-full flex-1 min-h-[220px] p-4 text-sm leading-relaxed rounded-xl bg-slate-950/90 border border-slate-700/80 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all resize-y font-sans"
-          />
-        </div>
-
-        {/* Botão de Ação Principal com Estado de Loading (Spinner) */}
-        <div className="pt-1 flex items-center justify-between gap-4">
-          <p className="text-xs text-slate-400 hidden sm:block">
-            Extração em tempo real de <strong className="text-slate-200">33 features de Engenharia Social</strong> + Saliência <strong className="text-slate-200">Input×Gradient</strong>.
-          </p>
 
           <button
             type="submit"
             disabled={isLoading || !body.trim()}
-            className="w-full sm:w-auto min-w-[220px] inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.99] shadow-lg shadow-indigo-600/25 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-indigo-200" />
-                <span>Analisando com IA...</span>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Analisando...</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4 text-indigo-200" />
+                <Play className="w-3.5 h-3.5" />
                 <span>Analisar E-mail</span>
               </>
             )}
@@ -346,3 +360,4 @@ export default function EmailSimulator({
   );
 }
 
+export default memo(EmailSimulator);
